@@ -770,8 +770,21 @@ pps_document_get_thumbnail_surface (PpsDocument      *document,
 {
 	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
 
-	if (klass->get_thumbnail_surface)
-		return klass->get_thumbnail_surface (document, rc);
+	if (klass->get_thumbnail_surface) {
+		PpsBackendFlags flags = pps_document_get_backend_flags (document);
+		gboolean lockless = flags & PPS_BACKEND_MULTI_THREAD_RENDER;
+		cairo_surface_t *surface;
+
+		if (!lockless)
+			pps_document_doc_mutex_lock (document);
+
+		surface = klass->get_thumbnail_surface (document, rc);
+
+		if (!lockless)
+			pps_document_doc_mutex_unlock (document);
+
+		return surface;
+	}
 
 	return pps_document_render (document, rc);
 }
