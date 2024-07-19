@@ -690,8 +690,13 @@ pps_document_render (PpsDocument      *document,
 		    PpsRenderContext *rc)
 {
 	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
+	cairo_surface_t *surface;
 
-	return klass->render (document, rc);
+	pps_document_doc_mutex_lock (document);
+	surface =  klass->render (document, rc);
+	pps_document_doc_mutex_unlock (document);
+
+	return surface;
 }
 
 static GdkPixbuf *
