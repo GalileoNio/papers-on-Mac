@@ -758,6 +758,12 @@ pdf_document_get_backend_info (PpsDocument *document, PpsDocumentBackendInfo *in
 	return TRUE;
 }
 
+static PpsBackendFlags
+pdf_document_get_backend_flags (PpsDocument *document)
+{
+	return PPS_BACKEND_MULTI_THREAD_RENDER;
+}
+
 static void
 pdf_document_class_init (PdfDocumentClass *klass)
 {
@@ -779,6 +785,7 @@ pdf_document_class_init (PdfDocumentClass *klass)
 	pps_document_class->get_thumbnail_surface = pdf_document_get_thumbnail_surface;
 	pps_document_class->get_info = pdf_document_get_info;
 	pps_document_class->get_backend_info = pdf_document_get_backend_info;
+	pps_document_class->get_backend_flags = pdf_document_get_backend_flags;
         pps_document_class->load_fd = pdf_document_load_fd;
 }
 

@@ -55,6 +55,11 @@ typedef enum
         PPS_DOCUMENT_ERROR_ENCRYPTED
 } PpsDocumentError;
 
+typedef enum {
+	PPS_BACKEND_NONE = 0,
+	PPS_BACKEND_MULTI_THREAD_RENDER = 1 << 0
+} PpsBackendFlags;
+
 typedef struct _PpsPoint PpsPoint;
 typedef struct _PpsRectangle PpsRectangle;
 typedef struct _PpsMapping PpsMapping;
@@ -98,6 +103,7 @@ struct _PpsDocumentClass
         PpsDocumentInfo  * (* get_info)              (PpsDocument          *document);
         gboolean          (* get_backend_info)      (PpsDocument          *document,
 						     PpsDocumentBackendInfo *info);
+	PpsBackendFlags   (* get_backend_flags)     (PpsDocument          *document);
 
         /* GIO streams */
         gboolean          (* load_stream)           (PpsDocument          *document,
@@ -135,6 +141,8 @@ PpsDocumentInfo  *pps_document_get_info             (PpsDocument      *document)
 PPS_PUBLIC
 gboolean         pps_document_get_backend_info     (PpsDocument      *document,
 						   PpsDocumentBackendInfo *info);
+PPS_PUBLIC
+PpsBackendFlags  pps_document_get_backend_flags    (PpsDocument      *document);
 PPS_PUBLIC
 gboolean         pps_document_get_modified         (PpsDocument      *document);
 PPS_PUBLIC
