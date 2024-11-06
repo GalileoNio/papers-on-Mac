@@ -165,6 +165,7 @@ pps_document_class_init (PpsDocumentClass *klass)
 	klass->get_page = pps_document_impl_get_page;
 	klass->get_info = pps_document_impl_get_info;
 	klass->get_backend_info = NULL;
+	klass->get_backend_flags = NULL;
 
 	g_object_class->get_property = pps_document_get_property;
 	g_object_class->set_property = pps_document_set_property;
@@ -685,13 +686,38 @@ pps_document_get_backend_info (PpsDocument *document, PpsDocumentBackendInfo *in
 	return klass->get_backend_info (document, info);
 }
 
+PpsBackendFlags
+pps_document_get_backend_flags (PpsDocument *document)
+{
+	PpsDocumentClass *klass;
+
+	g_return_val_if_fail (PPS_IS_DOCUMENT (document), FALSE);
+
+	klass = PPS_DOCUMENT_GET_CLASS (document);
+	if (klass->get_backend_flags == NULL)
+		return PPS_BACKEND_NONE;
+
+	return klass->get_backend_flags (document);
+}
+
 cairo_surface_t *
 pps_document_render (PpsDocument      *document,
 		    PpsRenderContext *rc)
 {
 	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
+	PpsBackendFlags flags = pps_document_get_backend_flags (document);
+	gboolean lockless = flags & PPS_BACKEND_MULTI_THREAD_RENDER;
+	cairo_surface_t *surface;
 
-	return klass->render (document, rc);
+	if (!lockless)
+		pps_document_doc_mutex_lock (document);
+
+	surface =  klass->render (document, rc);
+
+	if (!lockless)
+		pps_document_doc_mutex_unlock (document);
+
+	return surface;
 }
 
 static GdkPixbuf *
@@ -744,8 +770,21 @@ pps_document_get_thumbnail_surface (PpsDocument      *document,
 {
 	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
 
-	if (klass->get_thumbnail_surface)
-		return klass->get_thumbnail_surface (document, rc);
+	if (klass->get_thumbnail_surface) {
+		PpsBackendFlags flags = pps_document_get_backend_flags (document);
+		gboolean lockless = flags & PPS_BACKEND_MULTI_THREAD_RENDER;
+		cairo_surface_t *surface;
+
+		if (!lockless)
+			pps_document_doc_mutex_lock (document);
+
+		surface = klass->get_thumbnail_surface (document, rc);
+
+		if (!lockless)
+			pps_document_doc_mutex_unlock (document);
+
+		return surface;
+	}
 
 	return pps_document_render (document, rc);
 }

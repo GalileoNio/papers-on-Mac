@@ -393,8 +393,6 @@ pps_job_render_texture_run (PpsJob *job)
 
 	g_debug ("running render job: page: %d (%p)", job_render->page, job);
 
-	pps_document_doc_mutex_lock (pps_job_get_document (job));
-
 	PPS_PROFILER_START (PPS_GET_TYPE_NAME (job), g_strdup_printf("page: %d", job_render->page));
 
 	pps_page = pps_document_get_page (pps_job_get_document (job), job_render->page);
@@ -407,7 +405,6 @@ pps_job_render_texture_run (PpsJob *job)
 
 	if (surface == NULL ||
 	    cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS) {
-		pps_document_doc_mutex_unlock (pps_job_get_document (job));
 		g_object_unref (rc);
 
                 if (surface != NULL) {
@@ -438,7 +435,6 @@ pps_job_render_texture_run (PpsJob *job)
 	 */
 	if (g_cancellable_is_cancelled (pps_job_get_cancellable (job))) {
 		PPS_PROFILER_STOP ();
-		pps_document_doc_mutex_unlock (pps_job_get_document (job));
 		g_object_unref (rc);
 		return FALSE;
 	}
@@ -466,7 +462,6 @@ pps_job_render_texture_run (PpsJob *job)
 	g_object_unref (rc);
 
 	PPS_PROFILER_STOP ();
-	pps_document_doc_mutex_unlock (pps_job_get_document (job));
 
 	pps_job_succeeded (job);
 
@@ -619,8 +614,6 @@ pps_job_thumbnail_texture_run (PpsJob *job)
 
 	g_debug ("running thumbnail job: page: %d (%p)", job_thumb->page, job);
 
-	pps_document_doc_mutex_lock (pps_job_get_document (job));
-
 	PPS_PROFILER_START (PPS_GET_TYPE_NAME (job), g_strdup_printf("page: %d", job_thumb->page));
 	page = pps_document_get_page (pps_job_get_document (job), job_thumb->page);
 	rc = pps_render_context_new (page, job_thumb->rotation, job_thumb->scale);
@@ -634,7 +627,6 @@ pps_job_thumbnail_texture_run (PpsJob *job)
 	cairo_surface_destroy(surface);
 	g_object_unref (rc);
 	PPS_PROFILER_STOP ();
-	pps_document_doc_mutex_unlock (pps_job_get_document (job));
 
 	if (job_thumb->thumbnail_texture == NULL) {
 		pps_job_failed (job,
