@@ -131,6 +131,27 @@ static gboolean attachment_save_to_buffer (PopplerAttachment *attachment,
                                            gsize *buffer_size,
                                            GError **error);
 
+static void
+gdk_rgba_to_poppler_color (GdkRGBA *rgba, PopplerColor *poppler)
+{
+	poppler->red = CLAMP ((guint) (rgba->red * 65535), 0, 65535);
+	poppler->green = CLAMP ((guint) (rgba->green * 65535), 0, 65535);
+	poppler->blue = CLAMP ((guint) (rgba->blue * 65535), 0, 65535);
+}
+
+static void
+poppler_color_to_gdk_rgba (PopplerColor *poppler_color, GdkRGBA *color)
+{
+	if (poppler_color) {
+		color->red = CLAMP ((double) poppler_color->red / 65535.0, 0.0, 1.0);
+		color->green = CLAMP ((double) poppler_color->green / 65535.0, 0.0, 1.0),
+		color->blue = CLAMP ((double) poppler_color->blue / 65535.0, 0.0, 1.0),
+		color->alpha = 1.0;
+	} else { /* default color */
+		*color = PPS_ANNOTATION_DEFAULT_COLOR;
+	}
+}
+
 G_DEFINE_TYPE_WITH_CODE (PdfDocument,
                          pdf_document,
                          PPS_TYPE_DOCUMENT,
@@ -1831,13 +1852,8 @@ pdf_selection_render_selection (PpsSelection *selection,
 	                       &width_points, &height_points);
 	pps_render_context_compute_scaled_size (rc, width_points, height_points, &width, &height);
 
-	text_color.red = CLAMP ((guint) (text->red * 65535), 0, 65535);
-	text_color.green = CLAMP ((guint) (text->green * 65535), 0, 65535);
-	text_color.blue = CLAMP ((guint) (text->blue * 65535), 0, 65535);
-
-	base_color.red = CLAMP ((guint) (base->red * 65535), 0, 65535);
-	base_color.green = CLAMP ((guint) (base->green * 65535), 0, 65535);
-	base_color.blue = CLAMP ((guint) (base->blue * 65535), 0, 65535);
+	gdk_rgba_to_poppler_color (text, &text_color);
+	gdk_rgba_to_poppler_color (base, &base_color);
 
 	if (*surface == NULL) {
 		*surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
@@ -2526,23 +2542,21 @@ pdf_document_document_forms_iface_init (PpsDocumentFormsInterface *iface)
 }
 
 /* Annotations */
+
 static void
-poppler_annot_color_to_gdk_rgba (PopplerAnnot *poppler_annot,
-                                 GdkRGBA *color)
+poppler_annot_color_to_gdk_rgba (PopplerAnnot *poppler_annot, GdkRGBA *color)
 {
 	PopplerColor *poppler_color;
 
 	poppler_color = poppler_annot_get_color (poppler_annot);
-	if (poppler_color) {
-		color->red = CLAMP ((double) poppler_color->red / 65535.0, 0.0, 1.0);
-		color->green = CLAMP ((double) poppler_color->green / 65535.0, 0.0, 1.0),
-		color->blue = CLAMP ((double) poppler_color->blue / 65535.0, 0.0, 1.0),
-		color->alpha = 1.0;
-
-		g_free (poppler_color);
-	} else { /* default color */
-		*color = PPS_ANNOTATION_DEFAULT_COLOR;
+#ifdef HAVE_FREE_TEXT
+	if (POPPLER_IS_ANNOT_FREE_TEXT (poppler_annot) && !poppler_color) {
+		color->alpha = 0.0;
+		return;
 	}
+#endif
+	poppler_color_to_gdk_rgba (poppler_color, color);
+	g_free (poppler_color);
 }
 
 static PpsAnnotationTextIcon
@@ -2622,7 +2636,6 @@ poppler_annot_can_have_popup_window (PopplerAnnot *poppler_annot)
 	case POPPLER_ANNOT_UNDERLINE:
 	case POPPLER_ANNOT_SQUIGGLY:
 	case POPPLER_ANNOT_STRIKE_OUT:
-	case POPPLER_ANNOT_STAMP:
 	case POPPLER_ANNOT_CARET:
 	case POPPLER_ANNOT_INK:
 	case POPPLER_ANNOT_FILE_ATTACHMENT:
@@ -2698,6 +2711,9 @@ pps_annot_from_poppler_annot (PopplerAnnot *poppler_annot,
 	case POPPLER_ANNOT_SQUIGGLY:
 		pps_annot = pps_annotation_text_markup_squiggly_new (page);
 		break;
+	case POPPLER_ANNOT_STAMP:
+		pps_annot = pps_annotation_stamp_new (page);
+		break;
 	case POPPLER_ANNOT_LINK:
 	case POPPLER_ANNOT_WIDGET:
 	case POPPLER_ANNOT_MOVIE:
@@ -2711,14 +2727,47 @@ pps_annot_from_poppler_annot (PopplerAnnot *poppler_annot,
 		if (action && action->type == POPPLER_ACTION_RENDITION)
 			break;
 	}
+#ifdef HAVE_FREE_TEXT
+	case POPPLER_ANNOT_FREE_TEXT: {
+		PopplerAnnotFreeText *poppler_ft = POPPLER_ANNOT_FREE_TEXT (poppler_annot);
+		PpsAnnotationFreeText *pps_annot_ft;
+		g_autoptr (PangoFontDescription) font;
+		g_autoptr (PopplerFontDescription) poppler_font;
+		g_autoptr (PopplerColor) font_color;
+		GdkRGBA font_rgba = { 0, 0, 0, 1.0 };
+		gdouble border_width;
+
+		pps_annot = pps_annotation_free_text_new (page);
+		pps_annot_ft = PPS_ANNOTATION_FREE_TEXT (pps_annot);
+
+		/* Font */
+		poppler_font = poppler_annot_free_text_get_font_desc (poppler_ft);
+		font = pango_font_description_new ();
+		pango_font_description_set_family (font, poppler_font->font_name);
+		pango_font_description_set_weight (font, poppler_font->weight);
+		pango_font_description_set_style (font, poppler_font->style);
+		pango_font_description_set_stretch (font, poppler_font->stretch);
+		pango_font_description_set_size (font, poppler_font->size_pt * PANGO_SCALE);
+		pps_annotation_free_text_set_font_description (pps_annot_ft, font);
+
+		/* Font color */
+		font_color = poppler_annot_free_text_get_font_color (poppler_ft);
+		poppler_color_to_gdk_rgba (font_color, &font_rgba);
+		pps_annotation_free_text_set_font_rgba (pps_annot_ft, &font_rgba);
+
+		/* Border width. This should be generalized to other annotations in the future. */
+		poppler_annot_get_border_width (poppler_annot, &border_width);
+		pps_annotation_set_border_width (pps_annot, border_width);
+	} break;
+#else
+	case POPPLER_ANNOT_FREE_TEXT:
+#endif
 		/* Fall through */
 	case POPPLER_ANNOT_3D:
 	case POPPLER_ANNOT_CARET:
-	case POPPLER_ANNOT_FREE_TEXT:
 	case POPPLER_ANNOT_LINE:
 	case POPPLER_ANNOT_SOUND:
-	case POPPLER_ANNOT_SQUARE:
-	case POPPLER_ANNOT_STAMP: {
+	case POPPLER_ANNOT_SQUARE: {
 		/* FIXME: These annotations are unimplemented, but they were already
 		 * reported in Papers Bugzilla with test case.  We add a special
 		 * warning to let the user know it is unimplemented, yet we do not
@@ -2783,6 +2832,13 @@ pps_annot_from_poppler_annot (PopplerAnnot *poppler_annot,
 
 		poppler_annot_color_to_gdk_rgba (poppler_annot, &color);
 		pps_annotation_set_rgba (pps_annot, &color);
+
+		PopplerAnnotFlag flag = poppler_annot_get_flags (poppler_annot);
+		if (flag & POPPLER_ANNOT_FLAG_HIDDEN) {
+			pps_annotation_set_hidden (pps_annot, TRUE);
+		} else {
+			pps_annotation_set_hidden (pps_annot, FALSE);
+		}
 
 		if (poppler_annot_can_have_popup_window (poppler_annot)) {
 			PopplerAnnotMarkup *markup;
@@ -3096,6 +3152,27 @@ pdf_document_annotations_add_annotation (PpsDocumentAnnotations *document_annota
 		poppler_annot_text_set_icon (POPPLER_ANNOT_TEXT (poppler_annot),
 		                             get_poppler_annot_text_icon (icon));
 	} break;
+#ifdef HAVE_FREE_TEXT
+	case PPS_ANNOTATION_TYPE_FREE_TEXT: {
+		PpsAnnotationFreeText *annot_ft = PPS_ANNOTATION_FREE_TEXT (annot);
+		g_autoptr (PangoFontDescription) font;
+		g_autoptr (PopplerFontDescription) poppler_font;
+		gdouble size;
+		poppler_annot = poppler_annot_free_text_new (self->document, &poppler_rect);
+
+		/* Fonts */
+		font = pps_annotation_free_text_get_font_description (annot_ft);
+		size = pango_font_description_get_size (font) / PANGO_SCALE;
+		poppler_font = poppler_font_description_new (pango_font_description_get_family (font));
+		poppler_font->weight = pango_font_description_get_weight (font);
+		poppler_font->stretch = pango_font_description_get_stretch (font);
+		poppler_font->style = pango_font_description_get_style (font);
+		poppler_font->size_pt = size;
+		poppler_annot_free_text_set_font_desc (POPPLER_ANNOT_FREE_TEXT (poppler_annot), poppler_font);
+
+		poppler_annot_set_border_width (poppler_annot, pps_annotation_get_border_width (annot));
+	} break;
+#endif
 	case PPS_ANNOTATION_TYPE_TEXT_MARKUP: {
 		GArray *quads;
 		PopplerRectangle bbox;
@@ -3123,15 +3200,22 @@ pdf_document_annotations_add_annotation (PpsDocumentAnnotations *document_annota
 		}
 		g_array_unref (quads);
 	} break;
+	case PPS_ANNOTATION_TYPE_STAMP: {
+		poppler_annot = poppler_annot_stamp_new (self->document, &poppler_rect);
+		poppler_annot_stamp_set_custom_image (POPPLER_ANNOT_STAMP (poppler_annot), pps_annotation_stamp_get_surface (PPS_ANNOTATION_STAMP (annot)), NULL);
+		break;
+	}
 	default:
 		g_assert_not_reached ();
 	}
 
 	pps_annotation_get_rgba (annot, &color);
-	poppler_color.red = CLAMP ((guint) (color.red * 65535), 0, 65535);
-	poppler_color.green = CLAMP ((guint) (color.green * 65535), 0, 65535);
-	poppler_color.blue = CLAMP ((guint) (color.blue * 65535), 0, 65535);
-	poppler_annot_set_color (poppler_annot, &poppler_color);
+	if (color.alpha > 0.) {
+		gdk_rgba_to_poppler_color (&color, &poppler_color);
+		poppler_annot_set_color (poppler_annot, &poppler_color);
+	} else {
+		poppler_annot_set_color (poppler_annot, NULL);
+	}
 
 	if (PPS_IS_ANNOTATION_MARKUP (annot)) {
 		PpsAnnotationMarkup *markup = PPS_ANNOTATION_MARKUP (annot);
@@ -3245,13 +3329,28 @@ pdf_document_annotations_save_annotation (PpsDocumentAnnotations *document_annot
 
 	if (mask & PPS_ANNOTATIONS_SAVE_COLOR) {
 		PopplerColor color;
-		GdkRGBA pps_color;
+		g_autoptr (GdkRGBA) pps_color = NULL;
 
-		pps_annotation_get_rgba (annot, &pps_color);
-		color.red = CLAMP ((guint) (pps_color.red * 65535), 0, 65535);
-		color.green = CLAMP ((guint) (pps_color.green * 65535), 0, 65535);
-		color.blue = CLAMP ((guint) (pps_color.blue * 65535), 0, 65535);
-		poppler_annot_set_color (poppler_annot, &color);
+		pps_annotation_get_rgba (annot, pps_color);
+		gdk_rgba_to_poppler_color (pps_color, &color);
+
+		if (pps_color->alpha > 0.) {
+			poppler_annot_set_color (poppler_annot, &color);
+		} else {
+			poppler_annot_set_color (poppler_annot, NULL);
+		}
+#ifdef HAVE_FREE_TEXT
+		if (PPS_IS_ANNOTATION_FREE_TEXT (annot)) {
+			if (pps_color) {
+				gdk_rgba_free (pps_color);
+			}
+			pps_color = pps_annotation_free_text_get_font_rgba (PPS_ANNOTATION_FREE_TEXT (annot));
+			gdk_rgba_to_poppler_color (pps_color, &color);
+
+			poppler_annot_free_text_set_font_color (
+			    POPPLER_ANNOT_FREE_TEXT (poppler_annot), &color);
+		}
+#endif
 	}
 
 	if (mask & PPS_ANNOTATIONS_SAVE_AREA && !PPS_IS_ANNOTATION_TEXT_MARKUP (annot)) {
@@ -3269,6 +3368,15 @@ pdf_document_annotations_save_annotation (PpsDocumentAnnotations *document_annot
 		poppler_rect.y1 = height - area.y2;
 		poppler_rect.y2 = height - area.y1;
 		poppler_annot_set_rectangle (poppler_annot, &poppler_rect);
+	}
+
+	if (mask & PPS_ANNOTATIONS_SAVE_HIDDEN) {
+		PopplerAnnotFlag flag = poppler_annot_get_flags (poppler_annot);
+		flag = flag & ~POPPLER_ANNOT_FLAG_HIDDEN;
+		if (pps_annotation_get_hidden (annot)) {
+			flag = flag | POPPLER_ANNOT_FLAG_HIDDEN;
+		}
+		poppler_annot_set_flags (poppler_annot, flag);
 	}
 
 	if (PPS_IS_ANNOTATION_MARKUP (annot)) {
@@ -3303,6 +3411,26 @@ pdf_document_annotations_save_annotation (PpsDocumentAnnotations *document_annot
 		if (mask & PPS_ANNOTATIONS_SAVE_POPUP_IS_OPEN)
 			poppler_annot_markup_set_popup_is_open (markup, pps_annotation_markup_get_popup_is_open (pps_markup));
 	}
+
+#ifdef HAVE_FREE_TEXT
+	if (mask & PPS_ANNOTATIONS_SAVE_FREE_TEXT_FONT && PPS_IS_ANNOTATION_FREE_TEXT (annot)) {
+		PpsAnnotationFreeText *annot_ft = PPS_ANNOTATION_FREE_TEXT (annot);
+		PopplerAnnotFreeText *poppler_annot_ft = POPPLER_ANNOT_FREE_TEXT (poppler_annot);
+		g_autoptr (PangoFontDescription) font;
+		g_autoptr (PopplerFontDescription) poppler_font;
+		gdouble size;
+
+		font = pps_annotation_free_text_get_font_description (annot_ft);
+		size = pango_font_description_get_size (font) / PANGO_SCALE;
+		poppler_font = poppler_font_description_new (pango_font_description_get_family (font));
+
+		poppler_font->weight = pango_font_description_get_weight (font);
+		poppler_font->stretch = pango_font_description_get_stretch (font);
+		poppler_font->style = pango_font_description_get_style (font);
+		poppler_font->size_pt = size;
+		poppler_annot_free_text_set_font_desc (poppler_annot_ft, poppler_font);
+	}
+#endif
 
 	if (PPS_IS_ANNOTATION_TEXT (annot)) {
 		PpsAnnotationText *pps_text = PPS_ANNOTATION_TEXT (annot);

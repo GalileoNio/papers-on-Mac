@@ -49,10 +49,21 @@ struct _PpsAnnotationClass {
 PPS_PUBLIC
 G_DECLARE_INTERFACE (PpsAnnotationMarkup, pps_annotation_markup, PPS, ANNOTATION_MARKUP, GObject);
 
+/* PpsAnnotationStamp */
+#define PPS_TYPE_ANNOTATION_STAMP (pps_annotation_stamp_get_type ())
+PPS_PUBLIC
+G_DECLARE_FINAL_TYPE (PpsAnnotationStamp, pps_annotation_stamp, PPS, ANNOTATION_STAMP, PpsAnnotation);
+
 /* PpsAnnotationText */
 #define PPS_TYPE_ANNOTATION_TEXT (pps_annotation_text_get_type ())
 PPS_PUBLIC
 G_DECLARE_FINAL_TYPE (PpsAnnotationText, pps_annotation_text, PPS, ANNOTATION_TEXT, PpsAnnotation);
+
+/* PpsAnnotationFreeText */
+#define PPS_TYPE_ANNOTATION_FREE_TEXT (pps_annotation_free_text_get_type ())
+PPS_PUBLIC
+G_DECLARE_FINAL_TYPE (
+    PpsAnnotationFreeText, pps_annotation_free_text, PPS, ANNOTATION_FREE_TEXT, PpsAnnotation);
 
 /* PpsAnnotationAttachment */
 #define PPS_TYPE_ANNOTATION_ATTACHMENT (pps_annotation_attachment_get_type ())
@@ -67,8 +78,10 @@ G_DECLARE_FINAL_TYPE (PpsAnnotationTextMarkup, pps_annotation_text_markup, PPS, 
 typedef enum {
 	PPS_ANNOTATION_TYPE_UNKNOWN,
 	PPS_ANNOTATION_TYPE_TEXT,
+	PPS_ANNOTATION_TYPE_FREE_TEXT,
 	PPS_ANNOTATION_TYPE_ATTACHMENT,
-	PPS_ANNOTATION_TYPE_TEXT_MARKUP
+	PPS_ANNOTATION_TYPE_TEXT_MARKUP,
+	PPS_ANNOTATION_TYPE_STAMP
 } PpsAnnotationType;
 
 typedef enum {
@@ -120,6 +133,16 @@ PPS_PUBLIC
 gboolean pps_annotation_set_modified (PpsAnnotation *annot,
                                       const gchar *modified);
 PPS_PUBLIC
+gboolean pps_annotation_set_hidden (PpsAnnotation *annot,
+                                    const gboolean hidden);
+PPS_PUBLIC
+gboolean pps_annotation_get_hidden (PpsAnnotation *annot);
+PPS_PUBLIC
+gboolean pps_annotation_set_border_width (PpsAnnotation *annot,
+                                          const gdouble width);
+PPS_PUBLIC
+gdouble pps_annotation_get_border_width (PpsAnnotation *annot);
+PPS_PUBLIC
 gboolean pps_annotation_set_modified_from_time_t (PpsAnnotation *annot,
                                                   time_t utime);
 PPS_PUBLIC
@@ -134,6 +157,14 @@ void pps_annotation_get_area (PpsAnnotation *annot,
 PPS_PUBLIC
 gboolean pps_annotation_set_area (PpsAnnotation *annot,
                                   const PpsRectangle *area);
+
+/* PpsAnnotationStamp */
+PPS_PUBLIC
+PpsAnnotation *pps_annotation_stamp_new (PpsPage *page);
+PPS_PUBLIC
+void pps_annotation_stamp_set_surface (PpsAnnotationStamp *stamp, cairo_surface_t *surface);
+PPS_PUBLIC
+cairo_surface_t *pps_annotation_stamp_get_surface (PpsAnnotationStamp *stamp);
 
 /* PpsAnnotationMarkup */
 PPS_PUBLIC
@@ -178,6 +209,23 @@ gboolean pps_annotation_text_get_is_open (PpsAnnotationText *text);
 PPS_PUBLIC
 gboolean pps_annotation_text_set_is_open (PpsAnnotationText *text,
                                           gboolean is_open);
+
+/* PpsAnnotationFreeText */
+PPS_PUBLIC
+PpsAnnotation *pps_annotation_free_text_new (PpsPage *page);
+PPS_PUBLIC
+gboolean pps_annotation_free_text_set_font_description (PpsAnnotationFreeText *annot,
+                                                        const PangoFontDescription *font_desc);
+PPS_PUBLIC
+PangoFontDescription *pps_annotation_free_text_get_font_description (PpsAnnotationFreeText *annot);
+PPS_PUBLIC
+gboolean pps_annotation_free_text_set_font_rgba (PpsAnnotationFreeText *annot,
+                                                 const GdkRGBA *rgba);
+PPS_PUBLIC
+GdkRGBA *pps_annotation_free_text_get_font_rgba (PpsAnnotationFreeText *annot);
+PPS_PUBLIC
+void pps_annotation_free_text_auto_resize (PpsAnnotationFreeText *annot,
+                                           PangoContext *ctx);
 
 /* PpsAnnotationAttachment */
 PPS_PUBLIC
