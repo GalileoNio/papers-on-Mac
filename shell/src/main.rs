@@ -8,6 +8,7 @@ use config::GETTEXT_PACKAGE;
 
 mod annotation_properties_dialog;
 mod application;
+mod date_selection_row;
 mod deps;
 mod document_view;
 mod file_monitor;
