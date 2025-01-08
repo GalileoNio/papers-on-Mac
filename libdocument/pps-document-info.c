@@ -644,3 +644,110 @@ pps_document_license_get_web_statement (PpsDocumentLicense *license)
 {
 	return license->web_statement;
 }
+
+/**
+ * pps_document_info_set_title
+ * @title: (transfer none): The new title for the document
+ */
+void
+pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (title != NULL);
+
+	g_clear_pointer (&(info->title), g_free);
+	info->title = g_strdup (title);
+	info->fields_mask |= PPS_DOCUMENT_INFO_TITLE;
+}
+
+/**
+ * pps_document_info_set_author
+ * @author: (transfer none): The new author for the document
+ */
+void
+pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (author != NULL);
+
+	g_clear_pointer (&(info->author), g_free);
+	info->author = g_strdup (author);
+	info->fields_mask |= PPS_DOCUMENT_INFO_AUTHOR;
+}
+
+/**
+ * pps_document_info_set_subject
+ * @subject: (transfer none): The new subject for the document
+ */
+void
+pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (subject != NULL);
+
+	g_clear_pointer (&(info->subject), g_free);
+	info->subject = g_strdup (subject);
+	info->fields_mask |= PPS_DOCUMENT_INFO_SUBJECT;
+}
+
+/**
+ * pps_document_info_set_creator
+ * @creator: (transfer none): The new creator for the document
+ */
+void
+pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (creator != NULL);
+
+	g_clear_pointer (&(info->creator), g_free);
+	info->creator = g_strdup (creator);
+	info->fields_mask |= PPS_DOCUMENT_INFO_CREATOR;
+}
+
+/**
+ * pps_document_info_set_producer
+ * @producer: (transfer none): The new producer for the document
+ */
+void
+pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (producer != NULL);
+
+	g_clear_pointer (&(info->producer), g_free);
+	info->producer = g_strdup (producer);
+	info->fields_mask |= PPS_DOCUMENT_INFO_PRODUCER;
+}
+
+/**
+ * pps_document_info_set_created_datetime
+ * @datetime: (transfer none) (nullable): The new creation date time, or NULL to unset it.
+ */
+void
+pps_document_info_set_created_datetime (PpsDocumentInfo *info, GDateTime *datetime)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&info->creation_datetime, g_date_time_unref);
+
+	if (datetime) {
+		info->creation_datetime = g_date_time_ref (datetime);
+	}
+}
+
+/**
+ * pps_document_info_set_modified_datetime
+ * @datetime: (transfer none) (nullable): The new modified date time, or NULL to unset it.
+ */
+void
+pps_document_info_set_modified_datetime (PpsDocumentInfo *info, GDateTime *datetime)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&info->modified_datetime, g_date_time_unref);
+
+	if (datetime) {
+		info->modified_datetime = g_date_time_ref (datetime);
+	}
+}

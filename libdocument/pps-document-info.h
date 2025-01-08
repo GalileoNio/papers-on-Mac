@@ -158,6 +158,22 @@ gboolean pps_document_info_linearized (const PpsDocumentInfo *info, gchar **line
 PPS_PUBLIC
 gboolean pps_document_info_security (const PpsDocumentInfo *info, gchar **security);
 
+PPS_PUBLIC
+void pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title);
+PPS_PUBLIC
+void pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author);
+PPS_PUBLIC
+void pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject);
+PPS_PUBLIC
+void pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator);
+PPS_PUBLIC
+void pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer);
+
+PPS_PUBLIC
+void pps_document_info_set_created_datetime (PpsDocumentInfo *info, GDateTime *datetime);
+PPS_PUBLIC
+void pps_document_info_set_modified_datetime (PpsDocumentInfo *info, GDateTime *datetime);
+
 PPS_PRIVATE
 void pps_document_info_take_created_datetime (PpsDocumentInfo *info,
                                               GDateTime *datetime);
