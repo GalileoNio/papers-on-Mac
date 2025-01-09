@@ -28,6 +28,8 @@ struct _DjvuDocument {
 	gint n_pages;
 	GHashTable *file_ids;
 
+	PpsDocumentInfo *info;
+
 	GRWLock rwlock;
 };
 

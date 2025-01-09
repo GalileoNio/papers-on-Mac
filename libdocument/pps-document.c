@@ -716,8 +716,11 @@ pps_document_get_title (PpsDocument *document)
 {
 	g_return_val_if_fail (PPS_IS_DOCUMENT (document), NULL);
 	g_autoptr (PpsDocumentInfo) info = pps_document_get_info (document);
-
-	return (info->fields_mask & PPS_DOCUMENT_INFO_TITLE) ? g_strdup (info->title) : NULL;
+	gchar *title = NULL;
+	if (pps_document_info_title (info, &title)) {
+		return title;
+	}
+	return NULL;
 }
 
 gboolean

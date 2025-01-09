@@ -250,6 +250,7 @@ pps_xmp_parse (const char *metadata,
 	GDateTime *modified_datetime;
 	GDateTime *metadata_datetime = NULL;
 	GDateTime *datetime;
+	PpsDocumentLicense *license;
 	XmpPtr xmp;
 
 	xmp = xmp_new (metadata, size);
@@ -271,51 +272,44 @@ pps_xmp_parse (const char *metadata,
 	    g_date_time_compare (metadata_datetime, modified_datetime) >= 0) {
 		fmt = pps_xmp_get_pdf_format (xmp);
 		if (fmt != NULL) {
-			g_free (info->format);
-			info->format = fmt;
-			info->fields_mask |= PPS_DOCUMENT_INFO_FORMAT;
+			pps_document_info_set_format (info, fmt);
+			g_clear_pointer (&fmt, g_free);
 		}
 
 		author = pps_xmp_get_author (xmp);
 		if (author != NULL) {
-			g_free (info->author);
-			info->author = author;
-			info->fields_mask |= PPS_DOCUMENT_INFO_AUTHOR;
+			pps_document_info_set_author (info, author);
+			g_clear_pointer (&author, g_free);
 		}
 
 		keywords = pps_xmp_get_keywords (xmp);
 		if (keywords != NULL) {
-			g_free (info->keywords);
-			info->keywords = keywords;
-			info->fields_mask |= PPS_DOCUMENT_INFO_KEYWORDS;
+			pps_document_info_set_keywords (info, keywords);
+			g_clear_pointer (&keywords, g_free);
 		}
 
 		title = pps_xmp_get_title (xmp);
 		if (title != NULL) {
-			g_free (info->title);
-			info->title = title;
-			info->fields_mask |= PPS_DOCUMENT_INFO_TITLE;
+			pps_document_info_set_title (info, title);
+			g_clear_pointer (&title, g_free);
 		}
 
 		subject = pps_xmp_get_subject (xmp);
 		if (subject != NULL) {
-			g_free (info->subject);
-			info->subject = subject;
-			info->fields_mask |= PPS_DOCUMENT_INFO_SUBJECT;
+			pps_document_info_set_subject (info, subject);
+			g_clear_pointer (&subject, g_free);
 		}
 
 		creatortool = pps_xmp_get_name (xmp, NS_XAP, "CreatorTool");
 		if (creatortool != NULL) {
-			g_free (info->creator);
-			info->creator = creatortool;
-			info->fields_mask |= PPS_DOCUMENT_INFO_CREATOR;
+			pps_document_info_set_creator (info, creatortool);
+			g_clear_pointer (&creatortool, g_free);
 		}
 
 		producer = pps_xmp_get_name (xmp, NS_PDF, "Producer");
 		if (producer != NULL) {
-			g_free (info->producer);
-			info->producer = producer;
-			info->fields_mask |= PPS_DOCUMENT_INFO_PRODUCER;
+			pps_document_info_set_producer (info, producer);
+			g_clear_pointer (&producer, g_free);
 		}
 
 		/* reads modify date */
@@ -329,9 +323,10 @@ pps_xmp_parse (const char *metadata,
 			pps_document_info_take_created_datetime (info, datetime);
 	}
 
-	info->license = pps_xmp_get_license (xmp);
-	if (info->license)
-		info->fields_mask |= PPS_DOCUMENT_INFO_LICENSE;
+	license = pps_xmp_get_license (xmp);
+	if (license) {
+		pps_document_info_take_license (info, g_steal_pointer (&license));
+	}
 
 	g_clear_pointer (&metadata_datetime, g_date_time_unref);
 	xmp_free (xmp);

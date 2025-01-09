@@ -67,60 +67,11 @@ typedef enum {
 	PPS_DOCUMENT_PERMISSIONS_FULL = _PERMISSIONS_FULL
 } PpsDocumentPermissions;
 
-typedef enum {
-	PPS_DOCUMENT_INFO_TITLE = 1 << 0,
-	PPS_DOCUMENT_INFO_FORMAT = 1 << 1,
-	PPS_DOCUMENT_INFO_AUTHOR = 1 << 2,
-	PPS_DOCUMENT_INFO_SUBJECT = 1 << 3,
-	PPS_DOCUMENT_INFO_KEYWORDS = 1 << 4,
-	PPS_DOCUMENT_INFO_LAYOUT = 1 << 5,
-	PPS_DOCUMENT_INFO_CREATOR = 1 << 6,
-	PPS_DOCUMENT_INFO_PRODUCER = 1 << 7,
-	PPS_DOCUMENT_INFO_CREATION_DATETIME = 1 << 8,
-	PPS_DOCUMENT_INFO_MOD_DATETIME = 1 << 9,
-	PPS_DOCUMENT_INFO_LINEARIZED = 1 << 10,
-	PPS_DOCUMENT_INFO_START_MODE = 1 << 11,
-	PPS_DOCUMENT_INFO_UI_HINTS = 1 << 12,
-	PPS_DOCUMENT_INFO_PERMISSIONS = 1 << 13,
-	PPS_DOCUMENT_INFO_N_PAGES = 1 << 14,
-	PPS_DOCUMENT_INFO_SECURITY = 1 << 15,
-	PPS_DOCUMENT_INFO_PAPER_SIZE = 1 << 16,
-	PPS_DOCUMENT_INFO_LICENSE = 1 << 17,
-	PPS_DOCUMENT_INFO_CONTAINS_JS = 1 << 18
-} PpsDocumentInfoFields;
-
-struct _PpsDocumentInfo {
-	char *title;
-	char *format; /* eg, "pdf-1.5" */
-	char *author;
-	char *subject;
-	char *keywords;
-	char *creator;
-	char *producer;
-	char *linearized;
-	char *security;
-	GDateTime *creation_datetime;
-	GDateTime *modified_datetime;
-	PpsDocumentLayout layout;
-	PpsDocumentMode mode;
-	guint ui_hints;
-	guint permissions;
-	int n_pages;
-	double paper_height;
-	double paper_width;
-	PpsDocumentLicense *license;
-	PpsDocumentContainsJS contains_js; /* wheter it contains any javascript */
-
-	/* Mask of all the valid fields */
-	guint fields_mask;
-};
-
 PPS_PUBLIC
-GType pps_document_info_get_type (void) G_GNUC_CONST;
+G_DECLARE_FINAL_TYPE (PpsDocumentInfo, pps_document_info, PPS, DOCUMENT_INFO, GObject);
+
 PPS_PUBLIC
 PpsDocumentInfo *pps_document_info_new (void);
-PPS_PUBLIC
-PpsDocumentInfo *pps_document_info_copy (const PpsDocumentInfo *info);
 PPS_PUBLIC
 void pps_document_info_free (PpsDocumentInfo *info);
 PPS_PUBLIC
@@ -168,6 +119,8 @@ PPS_PUBLIC
 void pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator);
 PPS_PUBLIC
 void pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer);
+PPS_PUBLIC
+void pps_document_info_set_keywords (PpsDocumentInfo *info, const gchar *keywords);
 
 PPS_PUBLIC
 void pps_document_info_set_created_datetime (PpsDocumentInfo *info, GDateTime *datetime);
@@ -184,6 +137,30 @@ PPS_PRIVATE
 gboolean pps_document_info_set_from_xmp (PpsDocumentInfo *info,
                                          const char *xmp,
                                          gssize size);
+PPS_PRIVATE
+void pps_document_info_set_format (PpsDocumentInfo *info, const gchar *format);
+PPS_PRIVATE
+void pps_document_info_set_n_pages (PpsDocumentInfo *info, guint n_pages);
+PPS_PRIVATE
+void pps_document_info_set_contains_js (PpsDocumentInfo *info, PpsDocumentContainsJS contains_js);
+PPS_PRIVATE
+void pps_document_info_set_permissions (PpsDocumentInfo *info, PpsDocumentPermissions permissions);
+PPS_PRIVATE
+void pps_document_info_set_start_mode (PpsDocumentInfo *info, PpsDocumentMode mode);
+PPS_PRIVATE
+void pps_document_info_set_layout (PpsDocumentInfo *info, PpsDocumentLayout layout);
+PPS_PRIVATE
+void pps_document_info_take_license (PpsDocumentInfo *info, PpsDocumentLicense *license);
+PPS_PRIVATE
+void pps_document_info_set_linearized (PpsDocumentInfo *info, const gchar *linearized);
+PPS_PRIVATE
+void pps_document_info_set_security (PpsDocumentInfo *info, const gchar *security);
+PPS_PRIVATE
+void pps_document_info_set_paper_width (PpsDocumentInfo *info, double paper_width);
+PPS_PRIVATE
+void pps_document_info_set_paper_height (PpsDocumentInfo *info, double paper_height);
+PPS_PRIVATE
+void pps_document_info_set_ui_hints (PpsDocumentInfo *info, PpsDocumentUIHints hints);
 
 /* PpsDocumentLicense */
 #define PPS_TYPE_DOCUMENT_LICENSE (pps_document_license_get_type ())

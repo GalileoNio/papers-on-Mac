@@ -41,6 +41,9 @@ build_properties (PpsDocument *document)
 	GListStore *model = g_list_store_new (NAUTILUS_TYPE_PROPERTIES_ITEM);
 	const char *uri = pps_document_get_uri (document);
 	GDateTime *datetime = NULL;
+	g_autofree gchar *paper_size = NULL;
+	PpsDocumentContainsJS contains_js = 0x0;
+	gint n_pages = 0;
 
 #define SET_PROPERTY(p, value)                                                                                       \
 	do {                                                                                                         \
@@ -48,50 +51,52 @@ build_properties (PpsDocument *document)
 		                     nautilus_properties_item_new (_ (properties_info[p##_PROPERTY].label), value)); \
 	} while (0)
 
-#define FIELD_SET_PROPERTY(p, value)                     \
-	if (info->fields_mask & PPS_DOCUMENT_INFO_##p) { \
-		SET_PROPERTY (p, value);                 \
+#define FIELD_SET_PROPERTY(p, getter)                         \
+	gchar *__prop_##p = NULL;                             \
+	if (pps_document_info_##getter (info, &__prop_##p)) { \
+		SET_PROPERTY (p, __prop_##p);                 \
 	}
 
-	FIELD_SET_PROPERTY (TITLE, info->title);
+	FIELD_SET_PROPERTY (TITLE, title);
 	SET_PROPERTY (URI, uri);
-	FIELD_SET_PROPERTY (SUBJECT, info->subject);
-	FIELD_SET_PROPERTY (AUTHOR, info->author);
-	FIELD_SET_PROPERTY (KEYWORDS, info->keywords);
-	FIELD_SET_PROPERTY (PRODUCER, info->producer);
-	FIELD_SET_PROPERTY (CREATOR, info->creator);
+	FIELD_SET_PROPERTY (SUBJECT, subject);
+	FIELD_SET_PROPERTY (AUTHOR, author);
+	FIELD_SET_PROPERTY (KEYWORDS, keywords);
+	FIELD_SET_PROPERTY (PRODUCER, producer);
+	FIELD_SET_PROPERTY (CREATOR, creator);
 
-	if (info->fields_mask & PPS_DOCUMENT_INFO_CREATION_DATETIME &&
-	    (datetime = pps_document_info_get_created_datetime (info))) {
+	datetime = pps_document_info_get_created_datetime (info);
+	if (datetime != NULL) {
 		g_autofree char *text = pps_document_misc_format_datetime (datetime);
 		SET_PROPERTY (CREATION_DATE, text);
 	}
-
-	if (info->fields_mask & PPS_DOCUMENT_INFO_MOD_DATETIME &&
-	    (datetime = pps_document_info_get_modified_datetime (info))) {
+	datetime = pps_document_info_get_modified_datetime (info);
+	if (datetime != NULL) {
 		g_autofree char *text = pps_document_misc_format_datetime (datetime);
 		SET_PROPERTY (MOD_DATE, text);
 	}
 
-	FIELD_SET_PROPERTY (FORMAT, info->format);
+	FIELD_SET_PROPERTY (FORMAT, format);
 
-	if (info->fields_mask & PPS_DOCUMENT_INFO_N_PAGES) {
+	if (pps_document_info_pages (info, &n_pages)) {
 		g_autofree char *text = g_strdup_printf ("%d", info->n_pages);
 		SET_PROPERTY (N_PAGES, text);
 	}
-	FIELD_SET_PROPERTY (LINEARIZED, info->linearized);
-	FIELD_SET_PROPERTY (SECURITY, info->security);
+	FIELD_SET_PROPERTY (LINEARIZED, linearized);
+	FIELD_SET_PROPERTY (SECURITY, security);
 
-	if (info->fields_mask & PPS_DOCUMENT_INFO_PAPER_SIZE) {
-		g_autofree char *text = pps_document_info_regular_paper_size (info);
-		SET_PROPERTY (PAPER_SIZE, text);
+	paper_size = pps_document_info_regular_paper_size (info);
+
+	if (paper_size) {
+		paper_size = pps_document_info_regular_paper_size (info);
+		SET_PROPERTY (PAPER_SIZE, paper_size);
 	}
 
-	if (info->fields_mask & PPS_DOCUMENT_INFO_CONTAINS_JS) {
+	if (pps_document_info_contains_js (info, &contains_js)) {
 		const char *text;
-		if (info->contains_js == PPS_DOCUMENT_CONTAINS_JS_YES) {
+		if (contains_js == PPS_DOCUMENT_CONTAINS_JS_YES) {
 			text = _ ("Yes");
-		} else if (info->contains_js == PPS_DOCUMENT_CONTAINS_JS_NO) {
+		} else if (contains_js == PPS_DOCUMENT_CONTAINS_JS_NO) {
 			text = _ ("No");
 		} else {
 			text = _ ("Unknown");
