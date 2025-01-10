@@ -17,6 +17,7 @@ mod ink_transformation;
 #[cfg(feature = "with-keyring")]
 mod keyring;
 mod loader_view;
+mod metadata_edit_page;
 mod page_selector;
 mod password_view;
 mod progress_message_area;
