@@ -723,7 +723,6 @@ pdf_document_get_info (PpsDocument *document)
 		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_COPY;
 	if (permissions & POPPLER_PERMISSIONS_OK_TO_ADD_NOTES)
 		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_ADD_NOTES;
-	}
 
 	pps_document_info_set_permissions (info, pps_permissions);
 

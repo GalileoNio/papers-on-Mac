@@ -798,7 +798,6 @@ void
 pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (title != NULL);
 
 	g_clear_pointer (&(info->title), g_free);
 	info->title = g_strdup (title);
@@ -808,13 +807,12 @@ pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title)
 
 /**
  * pps_document_info_set_author
- * @author: (transfer none) (not nullable): The new author for the document
+ * @author: (transfer none) (nullable): The new author for the document
  */
 void
 pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (author != NULL);
 
 	g_clear_pointer (&(info->author), g_free);
 	info->author = g_strdup (author);
@@ -824,13 +822,12 @@ pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author)
 
 /**
  * pps_document_info_set_subject
- * @subject: (transfer none) (not nullable): The new subject for the document
+ * @subject: (transfer none): The new subject for the document
  */
 void
 pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (subject != NULL);
 
 	g_clear_pointer (&(info->subject), g_free);
 	info->subject = g_strdup (subject);
@@ -840,13 +837,12 @@ pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject)
 
 /**
  * pps_document_info_set_creator
- * @creator: (transfer none) (not nullable): The new creator for the document
+ * @creator: (transfer none) (nullable): The new creator for the document
  */
 void
 pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (creator != NULL);
 
 	g_clear_pointer (&(info->creator), g_free);
 	info->creator = g_strdup (creator);
@@ -856,13 +852,12 @@ pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator)
 
 /**
  * pps_document_info_set_producer
- * @producer: (transfer none) (not nullable): The new producer for the document
+ * @producer: (transfer none) (nullable): The new producer for the document
  */
 void
 pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (producer != NULL);
 
 	g_clear_pointer (&(info->producer), g_free);
 	info->producer = g_strdup (producer);
@@ -872,13 +867,12 @@ pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer)
 
 /**
  * pps_document_info_set_keywords
- * @keywords: (transfer none) (not nullable): The keywords of the document
+ * @keywords: (transfer none) (nullable): The keywords of the document
  */
 void
 pps_document_info_set_keywords (PpsDocumentInfo *info, const gchar *keywords)
 {
 	g_return_if_fail (info != NULL);
-	g_return_if_fail (keywords != NULL);
 
 	g_clear_pointer (&info->keywords, g_free);
 	info->keywords = g_strdup (keywords);

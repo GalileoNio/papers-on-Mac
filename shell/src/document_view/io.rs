@@ -180,6 +180,8 @@ impl imp::PpsDocumentView {
         let title_widget = self
             .header_bar
             .title_widget()
+            .unwrap()
+            .first_child()
             .and_downcast::<adw::WindowTitle>()
             .unwrap();
 

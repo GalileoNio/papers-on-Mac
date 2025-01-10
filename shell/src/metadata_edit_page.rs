@@ -94,7 +94,8 @@ mod imp {
 
 glib::wrapper! {
     pub struct PpsMetadataEditPage(ObjectSubclass<imp::PpsMetadataEditPage>)
-        @extends gtk::Widget, adw::NavigationPage;
+        @extends gtk::Widget, adw::NavigationPage,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl Default for PpsMetadataEditPage {

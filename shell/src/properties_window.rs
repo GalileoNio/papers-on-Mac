@@ -45,6 +45,7 @@ mod imp {
             PpsPropertiesGeneral::ensure_type();
             PpsPropertiesLicense::ensure_type();
             PpsPropertiesSignatures::ensure_type();
+            crate::metadata_edit_page::PpsMetadataEditPage::ensure_type();
 
             klass.bind_template();
         }

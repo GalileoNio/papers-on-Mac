@@ -9,6 +9,7 @@ mod imp {
     pub struct PpsPropertiesGeneral {
         #[property(set = Self::set_document, nullable)]
         pub(super) document: RefCell<Option<Document>>,
+        pub(super) binding_group: RefCell<glib::BindingGroup>,
     }
 
     #[glib::object_subclass]
@@ -106,6 +107,22 @@ mod imp {
 
                     info.$field().is_some()
                 }};
+            }
+
+            macro_rules! insert_binding_row {
+                ($group:ident, $label:expr, $source_prop: expr) => {
+                    let binding_group = self.binding_group.borrow();
+                    let row = adw::ActionRow::builder()
+                        .title(gettext($label))
+                        .css_classes(["property"])
+                        .subtitle_selectable(true)
+                        .build();
+                    binding_group
+                        .bind($source_prop, &row, "subtitle")
+                        .sync_create()
+                        .build();
+                    $group.add(&row);
+                };
             }
 
             macro_rules! insert_property_time {
@@ -292,21 +309,34 @@ mod imp {
             }
             page.add(&group);
 
+            let binding_group = self.binding_group.borrow();
+            binding_group.set_source(Some(info));
+
+            let edit_button = gtk::Button::builder()
+                .icon_name("document-edit-symbolic")
+                .valign(gtk::Align::Center)
+                .tooltip_text(gettext("Edit Metadata"))
+                .css_classes(["flat"])
+                .build();
+
+            edit_button.connect_clicked(move |edit_button| {
+                edit_button
+                    .activate_action("navigation.push", Some(&"metadata-page".to_variant()))
+                    .unwrap();
+            });
+
             // Content group
-            let mut has_field = false;
             let group = adw::PreferencesGroup::builder()
                 .title(gettext("Content"))
+                .header_suffix(&edit_button)
                 .build();
-            has_field |= insert_string_field!(group, gettext("Title"), title);
-            has_field |= insert_string_field!(group, gettext("Subject"), subject);
-            has_field |= insert_string_field!(group, gettext("Author"), author);
-            has_field |= insert_string_field!(group, gettext("Keywords"), keywords);
-            has_field |= insert_string_field!(group, gettext("Document produced with"), producer);
-            has_field |= insert_string_field!(group, gettext("Source file created with"), creator);
-
-            if has_field {
-                page.add(&group);
-            }
+            insert_binding_row!(group, "Title", "title");
+            insert_binding_row!(group, "Subject", "subject");
+            insert_binding_row!(group, "Author", "author");
+            insert_binding_row!(group, "Keywords", "keywords");
+            insert_binding_row!(group, "Document produced with", "producer");
+            insert_binding_row!(group, "Source file created with", "creator");
+            page.add(&group);
 
             // Date and time group
             let mut has_field = false;

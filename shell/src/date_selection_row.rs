@@ -80,7 +80,8 @@ mod imp {
 
 glib::wrapper! {
     pub struct PpsDateSelectionRow(ObjectSubclass<imp::PpsDateSelectionRow>)
-        @extends adw::Bin, adw::ActionRow, adw::PreferencesRow, gtk::Widget;
+        @extends adw::Bin, adw::ActionRow, adw::PreferencesRow, gtk::Widget, gtk::ListBoxRow,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Actionable;
 }
 
 impl Default for PpsDateSelectionRow {
