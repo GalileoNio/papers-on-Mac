@@ -844,12 +844,13 @@ impl imp::PpsDocumentView {
     }
 
     fn annot_properties_dialog_response(&self, dialog: &PpsAnnotationPropertiesDialog) {
-        let annot = self.annot.borrow().clone().unwrap();
+        let annot = dialog.annotation();
         let author = dialog.author();
         let rgba = dialog.rgba();
         let opacity = dialog.opacity();
         let popup_is_open = dialog.popup_open();
         let mut mask = AnnotationsSaveMask::NONE;
+        let _notify = annot.freeze_notify();
 
         // Set annotations changes
         if let Some(annot) = annot.dynamic_cast_ref::<AnnotationMarkup>() {
