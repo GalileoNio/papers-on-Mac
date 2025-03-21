@@ -16,6 +16,7 @@
 
 #include "pps-document-info.h"
 #include "pps-document-misc.h"
+#include "pps-document-print.h"
 #include "pps-file-exporter.h"
 #include "pps-file-helpers.h"
 #include "tiff-document.h"
@@ -39,8 +40,9 @@ struct _TiffDocument {
 typedef struct _TiffDocumentClass TiffDocumentClass;
 
 static void tiff_document_document_file_exporter_iface_init (PpsFileExporterInterface *iface);
+static void tiff_document_document_print_iface_init (PpsDocumentPrintInterface *iface);
 
-G_DEFINE_TYPE_WITH_CODE (TiffDocument, tiff_document, PPS_TYPE_DOCUMENT, G_IMPLEMENT_INTERFACE (PPS_TYPE_FILE_EXPORTER, tiff_document_document_file_exporter_iface_init))
+G_DEFINE_TYPE_WITH_CODE (TiffDocument, tiff_document, PPS_TYPE_DOCUMENT, G_IMPLEMENT_INTERFACE (PPS_TYPE_FILE_EXPORTER, tiff_document_document_file_exporter_iface_init) G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_PRINT, tiff_document_document_print_iface_init))
 
 static TIFFErrorHandler orig_error_handler = NULL;
 static TIFFErrorHandler orig_warning_handler = NULL;
@@ -449,6 +451,12 @@ tiff_document_class_init (TiffDocumentClass *klass)
 	pps_document_class->get_thumbnail = tiff_document_get_thumbnail;
 	pps_document_class->get_page_label = tiff_document_get_page_label;
 	pps_document_class->get_info = tiff_document_get_info;
+}
+
+/* PpsDocumentPrint */
+static void
+tiff_document_document_print_iface_init (PpsDocumentPrintInterface *iface)
+{
 }
 
 /* postscript exporter implementation */
