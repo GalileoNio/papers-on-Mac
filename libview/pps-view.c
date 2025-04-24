@@ -1126,65 +1126,6 @@ _pps_view_ensure_rectangle_is_visible (PpsView *view, gint page, GdkRectangle *r
 }
 
 /*** Geometry computations ***/
-void
-_get_page_size_for_scale_and_rotation (PpsDocument *document,
-                                       gint page,
-                                       gdouble scale,
-                                       gint rotation,
-                                       gint *page_width,
-                                       gint *page_height)
-{
-	gdouble w, h;
-	gint width, height;
-
-	pps_document_get_page_size (document, page, &w, &h);
-
-	width = (gint) (w * scale + 0.5);
-	height = (gint) (h * scale + 0.5);
-
-	if (page_width)
-		*page_width = (rotation == 0 || rotation == 180) ? width : height;
-	if (page_height)
-		*page_height = (rotation == 0 || rotation == 180) ? height : width;
-}
-
-static void
-pps_view_get_page_size (PpsView *view,
-                        gint page,
-                        gint *page_width,
-                        gint *page_height)
-{
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	_get_page_size_for_scale_and_rotation (pps_document_model_get_document (priv->model),
-	                                       page,
-	                                       pps_document_model_get_scale (priv->model),
-	                                       pps_document_model_get_rotation (priv->model),
-	                                       page_width,
-	                                       page_height);
-}
-
-static void
-pps_view_get_max_page_size (PpsView *view,
-                            gint *max_width,
-                            gint *max_height)
-{
-	double w, h, scale;
-	gint width, height, rotation;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	pps_document_get_max_page_size (pps_document_model_get_document (priv->model), &w, &h);
-	scale = pps_document_model_get_scale (priv->model);
-	rotation = pps_document_model_get_rotation (priv->model);
-
-	width = (gint) (w * scale + 0.5);
-	height = (gint) (h * scale + 0.5);
-
-	if (max_width)
-		*max_width = (rotation == 0 || rotation == 180) ? width : height;
-	if (max_height)
-		*max_height = (rotation == 0 || rotation == 180) ? height : width;
-}
-
 static void
 get_page_y_offset (PpsView *view, int page, int *y_offset)
 {
@@ -1218,7 +1159,7 @@ pps_view_get_page_extents (PpsView *view,
 	widget_height = gtk_widget_get_height (widget);
 
 	/* Get the size of the page */
-	pps_view_get_page_size (view, page, &width, &height);
+	pps_document_model_get_page_size (priv->model, page, &width, &height);
 	page_area->width = width;
 	page_area->height = height;
 
@@ -1227,7 +1168,7 @@ pps_view_get_page_extents (PpsView *view,
 		gint x, y;
 		gboolean odd_left;
 
-		pps_view_get_max_page_size (view, &max_width, NULL);
+		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
 		/* Get the location of the bounding box */
 		if (is_dual_page (view, &odd_left)) {
 			gboolean right_page;
@@ -1262,8 +1203,8 @@ pps_view_get_page_extents (PpsView *view,
 
 			/* First, we get the bounding box of the two pages */
 			if (other_page < pps_document_get_n_pages (pps_document_model_get_document (priv->model)) && (0 <= other_page)) {
-				pps_view_get_page_size (view, other_page,
-				                        &width_2, &height_2);
+				pps_document_model_get_page_size (priv->model, other_page,
+				                                  &width_2, &height_2);
 				if (width_2 > width)
 					max_width = width_2;
 				if (height_2 > height)
@@ -3227,7 +3168,7 @@ pps_view_size_request_continuous_dual_page (PpsView *view,
 	if (pps_document_model_get_sizing_mode (priv->model) == PPS_SIZING_FREE) {
 		gint max_width;
 
-		pps_view_get_max_page_size (view, &max_width, NULL);
+		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
 		requisition->width = max_width * 2 + priv->spacing * 3;
 	} else {
 		requisition->width = 1;
@@ -3247,7 +3188,7 @@ pps_view_size_request_continuous (PpsView *view,
 	if (pps_document_model_get_sizing_mode (priv->model) == PPS_SIZING_FREE) {
 		gint max_width;
 
-		pps_view_get_max_page_size (view, &max_width, NULL);
+		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
 		requisition->width = max_width + priv->spacing * 2;
 	} else {
 		requisition->width = 1;
@@ -3264,14 +3205,14 @@ pps_view_size_request_dual_page (PpsView *view,
 	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
 
 	/* Find the largest of the two. */
-	pps_view_get_page_size (view,
-	                        priv->current_page,
-	                        &width, &height);
+	pps_document_model_get_page_size (priv->model,
+	                                  priv->current_page,
+	                                  &width, &height);
 	if (priv->current_page + 1 < pps_document_get_n_pages (document)) {
 		gint width_2, height_2;
-		pps_view_get_page_size (view,
-		                        priv->current_page + 1,
-		                        &width_2, &height_2);
+		pps_document_model_get_page_size (priv->model,
+		                                  priv->current_page + 1,
+		                                  &width_2, &height_2);
 		if (width_2 > width) {
 			width = width_2;
 			height = height_2;
@@ -3299,7 +3240,7 @@ pps_view_size_request_single_page (PpsView *view,
 	PpsViewPrivate *priv = GET_PRIVATE (view);
 	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
 
-	pps_view_get_page_size (view, priv->current_page, &width, &height);
+	pps_document_model_get_page_size (priv->model, priv->current_page, &width, &height);
 
 	if (sizing_mode == PPS_SIZING_FIT_PAGE) {
 		requisition->height = 1;

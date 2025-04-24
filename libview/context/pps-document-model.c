@@ -719,3 +719,88 @@ pps_document_model_get_rtl (PpsDocumentModel *model)
 
 	return model->rtl;
 }
+
+/**
+ * pps_document_model_get_page_size_for_scale_and_rotation:
+ * @model: a #PpsDocumentModel
+ * @page:
+ * @scale:
+ * @rotation:
+ * @page_width: (out) (allow-none):
+ * @page_height: (out) (allow-none):
+ *
+ */
+void
+pps_document_model_get_page_size_for_scale_and_rotation (PpsDocumentModel *model,
+                                                         gint page,
+                                                         gdouble scale,
+                                                         gint rotation,
+                                                         gint *page_width,
+                                                         gint *page_height)
+{
+	g_return_if_fail (PPS_IS_DOCUMENT_MODEL (model));
+	gdouble w, h;
+	gint width, height;
+
+	pps_document_get_page_size (model->document, page, &w, &h);
+
+	width = (gint) (w * scale + 0.5);
+	height = (gint) (h * scale + 0.5);
+
+	if (page_width)
+		*page_width = (rotation == 0 || rotation == 180) ? width : height;
+	if (page_height)
+		*page_height = (rotation == 0 || rotation == 180) ? height : width;
+}
+
+/**
+ * pps_document_model_get_page_size:
+ * @model: a #PpsDocumentModel
+ * @page:
+ * @page_width: (out) (allow-none):
+ * @page_height: (out) (allow-none):
+ *
+ */
+void
+pps_document_model_get_page_size (PpsDocumentModel *model,
+                                  gint page,
+                                  gint *page_width,
+                                  gint *page_height)
+
+{
+	pps_document_model_get_page_size_for_scale_and_rotation (model,
+	                                                         page,
+	                                                         pps_document_model_get_scale (model),
+	                                                         pps_document_model_get_rotation (model),
+	                                                         page_width,
+	                                                         page_height);
+}
+
+/**
+ * pps_document_model_get_max_page_size:
+ * @model: a #PpsDocumentModel
+ * @max_width: (out) (allow-none):
+ * @max_height: (out) (allow-none):
+ *
+ */
+void
+pps_document_model_get_max_page_size (PpsDocumentModel *model,
+                                      gint *max_width,
+                                      gint *max_height)
+{
+	g_return_if_fail (PPS_IS_DOCUMENT_MODEL (model));
+	double w, h, scale;
+	gint width, height, rotation;
+
+	pps_document_get_max_page_size (pps_document_model_get_document (model), &w, &h);
+	scale = pps_document_model_get_scale (model);
+	rotation = pps_document_model_get_rotation (model);
+
+	width = (gint) (w * scale + 0.5);
+	height = (gint) (h * scale + 0.5);
+
+	if (max_width)
+		*max_width = (rotation == 0 || rotation == 180) ? width : height;
+	if (max_height)
+		*max_height = (rotation == 0 || rotation == 180) ? height : width;
+}

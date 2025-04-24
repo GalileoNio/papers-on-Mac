@@ -136,4 +136,26 @@ PPS_PUBLIC
 PpsAnnotationEditingState
 pps_document_model_get_annotation_editing_state (PpsDocumentModel *model);
 
+PPS_PUBLIC
+void
+pps_document_model_get_page_size (PpsDocumentModel *model,
+                                  gint page,
+                                  gint *page_width,
+                                  gint *page_height);
+
+PPS_PUBLIC
+void
+pps_document_model_get_page_size_for_scale_and_rotation (PpsDocumentModel *model,
+                                                         gint page,
+                                                         gdouble scale,
+                                                         gint rotation,
+                                                         gint *page_width,
+                                                         gint *page_height);
+
+PPS_PUBLIC
+void
+pps_document_model_get_max_page_size (PpsDocumentModel *model,
+                                      gint *max_width,
+                                      gint *max_height);
+
 G_END_DECLS
