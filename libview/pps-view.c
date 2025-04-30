@@ -3350,11 +3350,16 @@ pps_view_measure (GtkWidget *widget,
 	PpsView *view = PPS_VIEW (widget);
 	PpsViewPrivate *priv = GET_PRIVATE (view);
 
-	if (orientation == GTK_ORIENTATION_HORIZONTAL)
-		*minimum = *natural = priv->requisition.width;
+	if (natural) {
+		if (orientation == GTK_ORIENTATION_HORIZONTAL)
+			*natural = priv->requisition.width;
 
-	if (orientation == GTK_ORIENTATION_VERTICAL)
-		*minimum = *natural = priv->requisition.height;
+		if (orientation == GTK_ORIENTATION_VERTICAL)
+			*natural = priv->requisition.height;
+	}
+
+	if (minimum)
+		*minimum = 0;
 }
 
 static void
