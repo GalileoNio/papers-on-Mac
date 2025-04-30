@@ -4004,10 +4004,8 @@ pps_view_size_request_single_page (PpsView *view,
 }
 
 static void
-pps_view_size_request (GtkWidget *widget,
-                       GtkRequisition *requisition)
+pps_view_size_request (PpsView *view)
 {
-	PpsView *view = PPS_VIEW (widget);
 	gboolean dual_page, continuous;
 	PpsViewPrivate *priv = GET_PRIVATE (view);
 
@@ -4027,9 +4025,6 @@ pps_view_size_request (GtkWidget *widget,
 		else
 			pps_view_size_request_single_page (view, &priv->requisition);
 	}
-
-	if (requisition)
-		*requisition = priv->requisition;
 }
 
 static void
@@ -4041,15 +4036,16 @@ pps_view_measure (GtkWidget *widget,
                   int *minimum_baseline,
                   int *natural_baseline)
 {
-	GtkRequisition requisition;
+	PpsView *view = PPS_VIEW (widget);
+	PpsViewPrivate *priv = GET_PRIVATE (view);
 
-	pps_view_size_request (widget, &requisition);
+	pps_view_size_request (view);
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL)
-		*minimum = *natural = requisition.width;
+		*minimum = *natural = priv->requisition.width;
 
 	if (orientation == GTK_ORIENTATION_VERTICAL)
-		*minimum = *natural = requisition.height;
+		*minimum = *natural = priv->requisition.height;
 }
 
 static void
@@ -4072,7 +4068,7 @@ pps_view_size_allocate (GtkWidget *widget,
 	    sizing_mode == PPS_SIZING_FIT_PAGE ||
 	    sizing_mode == PPS_SIZING_AUTOMATIC) {
 		pps_view_zoom_for_size (view, width, height);
-		pps_view_size_request (widget, NULL);
+		pps_view_size_request (view);
 	}
 
 	pps_view_update_adjustment_values (view);
@@ -7482,7 +7478,6 @@ static gboolean
 pps_view_page_fits (PpsView *view,
                     GtkOrientation orientation)
 {
-	GtkRequisition requisition;
 	double size;
 	PpsViewPrivate *priv = GET_PRIVATE (view);
 	int widget_width = gtk_widget_get_width (GTK_WIDGET (view));
@@ -7497,23 +7492,23 @@ pps_view_page_fits (PpsView *view,
 	     sizing_mode == PPS_SIZING_AUTOMATIC))
 		return TRUE;
 
-	pps_view_size_request (GTK_WIDGET (view), &requisition);
+	pps_view_size_request (view);
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL) {
-		if (requisition.width == 1) {
+		if (priv->requisition.width == 1) {
 			size = 1.0;
 		} else {
 			if (widget_width > 0.0)
-				size = (double) requisition.width / widget_width;
+				size = (double) priv->requisition.width / widget_width;
 			else
 				size = 1.0;
 		}
 	} else {
-		if (requisition.height == 1) {
+		if (priv->requisition.height == 1) {
 			size = 1.0;
 		} else {
 			if (widget_height > 0.0)
-				size = (double) requisition.height / widget_height;
+				size = (double) priv->requisition.height / widget_height;
 			else
 				size = 1.0;
 		}
