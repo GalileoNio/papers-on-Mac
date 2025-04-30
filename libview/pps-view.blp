@@ -8,6 +8,9 @@ template $PpsView: Widget {
   has-tooltip: true;
   can-focus: true;
   focusable: true;
+
+  layout-manager: $PpsViewLayout {};
+
   notify::scale-factor => $notify_scale_factor_cb();
 
   GestureClick {

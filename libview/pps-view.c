@@ -33,6 +33,7 @@
 #include "pps-form-field-private.h"
 #include "pps-page-cache.h"
 #include "pps-pixbuf-cache.h"
+#include "pps-view-layout.h"
 #include "pps-view-marshal.h"
 #include "pps-view-page.h"
 
@@ -73,13 +74,6 @@ typedef enum {
 	PPS_VIEW_FIND_PREV
 } PpsViewFindDirection;
 
-typedef struct
-{
-	/* Document */
-	guint page;
-	PpsRectangle doc_rect;
-} PpsViewChild;
-
 #define MIN_SCALE 0.05409 /* large documents (comics) need a small value, see #702 */
 #define ZOOM_IN_FACTOR 1.2
 #define ZOOM_OUT_FACTOR (1.0 / ZOOM_IN_FACTOR)
@@ -105,9 +99,6 @@ typedef struct
 #define PPS_STYLE_CLASS_INVERTED "inverted"
 
 /*** Geometry computations ***/
-static void get_page_y_offset (PpsView *view,
-                               int page,
-                               int *y_offset);
 static void find_page_at_location (PpsView *view,
                                    gdouble x,
                                    gdouble y,
@@ -196,9 +187,6 @@ static gboolean pps_view_can_zoom (PpsView *view,
                                    gdouble factor);
 static void pps_view_zoom (PpsView *view,
                            gdouble factor);
-static void pps_view_zoom_for_size (PpsView *view,
-                                    int width,
-                                    int height);
 static void pps_view_zoom_for_size_continuous_and_dual_page (PpsView *view,
                                                              int width,
                                                              int height);
@@ -244,164 +232,36 @@ G_DEFINE_TYPE_WITH_CODE (PpsView, pps_view, GTK_TYPE_WIDGET, G_ADD_PRIVATE (PpsV
 
 #define GET_PRIVATE(o) pps_view_get_instance_private (o)
 
-/* HeightToPage cache */
-#define PPS_HEIGHT_TO_PAGE_CACHE_KEY "pps-height-to-page-cache"
-
-static void
-pps_view_build_height_to_page_cache (PpsView *view,
-                                     PpsHeightToPageCache *cache)
+static PpsViewLayout *
+pps_view_get_layout (PpsView *view)
 {
-	gboolean swap, uniform;
-	int i;
-	double uniform_height, page_height, next_page_height;
-	double saved_height;
-	gdouble u_width, u_height;
-	gint n_pages;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	PpsDocument *document = pps_document_model_get_document (priv->model);
-	gint rotation = pps_document_model_get_rotation (priv->model);
-
-	swap = (rotation == 90 || rotation == 270);
-
-	uniform = pps_document_is_page_size_uniform (document);
-	n_pages = pps_document_get_n_pages (document);
-
-	g_free (cache->height_to_page);
-	g_free (cache->dual_height_to_page);
-
-	cache->rotation = rotation;
-	cache->dual_even_left = !pps_document_model_get_dual_page_odd_pages_left (priv->model);
-	cache->height_to_page = g_new0 (gdouble, n_pages + 1);
-	cache->dual_height_to_page = g_new0 (gdouble, n_pages + 2);
-
-	if (uniform)
-		pps_document_get_page_size (document, 0, &u_width, &u_height);
-
-	saved_height = 0;
-	for (i = 0; i <= n_pages; i++) {
-		if (uniform) {
-			uniform_height = swap ? u_width : u_height;
-			cache->height_to_page[i] = i * uniform_height;
-		} else {
-			if (i < n_pages) {
-				gdouble w, h;
-
-				pps_document_get_page_size (document, i, &w, &h);
-				page_height = swap ? w : h;
-			} else {
-				page_height = 0;
-			}
-			cache->height_to_page[i] = saved_height;
-			saved_height += page_height;
-		}
-	}
-
-	if (cache->dual_even_left && !uniform) {
-		gdouble w, h;
-
-		pps_document_get_page_size (document, 0, &w, &h);
-		saved_height = swap ? w : h;
-	} else {
-		saved_height = 0;
-	}
-
-	for (i = cache->dual_even_left; i < n_pages + 2; i += 2) {
-		if (uniform) {
-			uniform_height = swap ? u_width : u_height;
-			cache->dual_height_to_page[i] = ((i + cache->dual_even_left) / 2) * uniform_height;
-			if (i + 1 < n_pages + 2)
-				cache->dual_height_to_page[i + 1] = ((i + cache->dual_even_left) / 2) * uniform_height;
-		} else {
-			if (i + 1 < n_pages) {
-				gdouble w, h;
-
-				pps_document_get_page_size (document, i + 1, &w, &h);
-				next_page_height = swap ? w : h;
-			} else {
-				next_page_height = 0;
-			}
-
-			if (i < n_pages) {
-				gdouble w, h;
-
-				pps_document_get_page_size (document, i, &w, &h);
-				page_height = swap ? w : h;
-			} else {
-				page_height = 0;
-			}
-
-			if (i + 1 < n_pages + 2) {
-				cache->dual_height_to_page[i] = saved_height;
-				cache->dual_height_to_page[i + 1] = saved_height;
-				saved_height += MAX (page_height, next_page_height);
-			} else {
-				cache->dual_height_to_page[i] = saved_height;
-			}
-		}
-	}
+	return PPS_VIEW_LAYOUT (gtk_widget_get_layout_manager (GTK_WIDGET (view)));
 }
 
-static void
-pps_height_to_page_cache_free (PpsHeightToPageCache *cache)
+gint
+pps_view_get_current_page (PpsView *view)
 {
-	g_clear_pointer (&cache->height_to_page, g_free);
-	g_clear_pointer (&cache->dual_height_to_page, g_free);
-	g_free (cache);
+	PpsViewPrivate *priv = GET_PRIVATE (view);
+
+	return priv->current_page;
 }
 
-static PpsHeightToPageCache *
-pps_view_get_height_to_page_cache (PpsView *view)
+void
+pps_view_get_page_extents (PpsView *view,
+                           gint page,
+                           GdkRectangle *page_area)
 {
-	PpsHeightToPageCache *cache;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	PpsDocument *document = pps_document_model_get_document (priv->model);
+	PpsViewLayout *layout = PPS_VIEW_LAYOUT (gtk_widget_get_layout_manager (GTK_WIDGET (view)));
 
-	if (!document)
-		return NULL;
-
-	cache = g_object_get_data (G_OBJECT (document), PPS_HEIGHT_TO_PAGE_CACHE_KEY);
-	if (!cache) {
-		cache = g_new0 (PpsHeightToPageCache, 1);
-		pps_view_build_height_to_page_cache (view, cache);
-		g_object_set_data_full (G_OBJECT (document),
-		                        PPS_HEIGHT_TO_PAGE_CACHE_KEY,
-		                        cache,
-		                        (GDestroyNotify) pps_height_to_page_cache_free);
-	}
-
-	return cache;
+	pps_view_layout_get_page_extents (layout, page, page_area);
 }
 
-static void
-pps_view_get_height_to_page (PpsView *view,
-                             gint page,
-                             gint *height,
-                             gint *dual_height)
+void
+pps_view_set_pending_scroll (PpsView *view, PendingScroll scroll)
 {
-	PpsHeightToPageCache *cache = NULL;
 	PpsViewPrivate *priv = GET_PRIVATE (view);
-	gdouble h, dh, scale;
 
-	scale = pps_document_model_get_scale (priv->model);
-
-	if (!priv->height_to_page_cache)
-		return;
-
-	cache = priv->height_to_page_cache;
-	if (cache->rotation != pps_document_model_get_rotation (priv->model) ||
-	    cache->dual_even_left != !pps_document_model_get_dual_page_odd_pages_left (priv->model)) {
-		pps_view_build_height_to_page_cache (view, cache);
-	}
-
-	if (height) {
-		h = cache->height_to_page[page];
-		*height = (gint) (h * scale + 0.5);
-	}
-
-	if (dual_height) {
-		dh = cache->dual_height_to_page[page];
-		*dual_height = (gint) (dh * scale + 0.5);
-	}
+	priv->pending_scroll = scroll;
 }
 
 static gboolean
@@ -532,14 +392,17 @@ pps_view_update_adjustment_value (PpsView *view,
 	gint req_size, alloc_size;
 	gdouble page_size, value, new_value, upper, factor, zoom_center;
 	PpsViewPrivate *priv = GET_PRIVATE (view);
+	GtkRequisition requisition;
+
+	pps_view_layout_get_requisition (pps_view_get_layout (view), &requisition);
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL) {
-		req_size = priv->requisition.width;
+		req_size = requisition.width;
 		alloc_size = gtk_widget_get_width (GTK_WIDGET (view));
 		adjustment = priv->hadjustment;
 		zoom_center = priv->zoom_center_x;
 	} else {
-		req_size = priv->requisition.height;
+		req_size = requisition.height;
 		alloc_size = gtk_widget_get_height (GTK_WIDGET (view));
 		adjustment = priv->vadjustment;
 		zoom_center = priv->zoom_center_y;
@@ -590,7 +453,7 @@ pps_view_update_adjustment_value (PpsView *view,
 	                          alloc_size * 0.1, alloc_size * 0.9, page_size);
 }
 
-static void
+void
 pps_view_update_adjustment_values (PpsView *view)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
@@ -604,7 +467,7 @@ pps_view_update_adjustment_values (PpsView *view)
 	}
 }
 
-static void
+void
 view_update_range_and_current_page (PpsView *view)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
@@ -797,7 +660,7 @@ pps_view_set_scroll_adjustment (PpsView *view,
 	g_object_notify (G_OBJECT (view), prop_name);
 }
 
-static void
+void
 get_scroll_offset (PpsView *view,
                    guint *scroll_x,
                    guint *scroll_y)
@@ -811,7 +674,7 @@ get_scroll_offset (PpsView *view,
 		*scroll_y = (guint) gtk_adjustment_get_value (priv->vadjustment);
 }
 
-static gboolean
+gboolean
 pps_view_is_page_visible (PpsView *view, gint page_index)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
@@ -1136,123 +999,6 @@ _pps_view_ensure_rectangle_is_visible (PpsView *view, gint page, GdkRectangle *r
 }
 
 /*** Geometry computations ***/
-static void
-get_page_y_offset (PpsView *view, int page, int *y_offset)
-{
-	int offset = 0;
-	gboolean odd_left;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	g_return_if_fail (y_offset != NULL);
-
-	if (is_dual_page (view, &odd_left)) {
-		pps_view_get_height_to_page (view, page, NULL, &offset);
-		offset += ((page + !odd_left) / 2 + 1) * priv->spacing;
-	} else {
-		pps_view_get_height_to_page (view, page, &offset, NULL);
-		offset += (page + 1) * priv->spacing;
-	}
-
-	*y_offset = offset;
-}
-
-void
-pps_view_get_page_extents (PpsView *view,
-                           gint page,
-                           GdkRectangle *page_area)
-{
-	GtkWidget *widget = GTK_WIDGET (view);
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	int width, height, widget_width, widget_height;
-
-	widget_width = gtk_widget_get_width (widget);
-	widget_height = gtk_widget_get_height (widget);
-
-	/* Get the size of the page */
-	pps_document_model_get_page_size (priv->model, page, &width, &height);
-	page_area->width = width;
-	page_area->height = height;
-
-	if (pps_document_model_get_continuous (priv->model)) {
-		gint max_width;
-		gint x, y;
-		gboolean odd_left;
-
-		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
-		/* Get the location of the bounding box */
-		if (is_dual_page (view, &odd_left)) {
-			gboolean right_page;
-
-			right_page = (gtk_widget_get_direction (widget) == GTK_TEXT_DIR_LTR && page % 2 == !odd_left) ||
-			             (gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL && page % 2 == odd_left);
-
-			x = priv->spacing + (right_page ? 0 : 1) * (max_width + priv->spacing);
-			x = x + MAX (0, widget_width - (max_width * 2 + priv->spacing * 3)) / 2;
-			if (right_page)
-				x = x + (max_width - width);
-		} else {
-			x = priv->spacing;
-			x = x + MAX (0, widget_width - (width + priv->spacing * 2)) / 2;
-		}
-
-		get_page_y_offset (view, page, &y);
-
-		page_area->x = x;
-		page_area->y = y;
-	} else {
-		gint x, y;
-		gboolean odd_left;
-
-		if (is_dual_page (view, &odd_left)) {
-			gint width_2, height_2;
-			gint max_width = width;
-			gint max_height = height;
-			gint other_page;
-
-			other_page = (page % 2 == !odd_left) ? page + 1 : page - 1;
-
-			/* First, we get the bounding box of the two pages */
-			if (other_page < pps_document_get_n_pages (pps_document_model_get_document (priv->model)) && (0 <= other_page)) {
-				pps_document_model_get_page_size (priv->model, other_page,
-				                                  &width_2, &height_2);
-				if (width_2 > width)
-					max_width = width_2;
-				if (height_2 > height)
-					max_height = height_2;
-			}
-
-			/* Find the offsets */
-			x = priv->spacing;
-			y = priv->spacing;
-
-			/* Adjust for being the left or right page */
-			if ((gtk_widget_get_direction (widget) == GTK_TEXT_DIR_LTR && page % 2 == !odd_left) ||
-			    (gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL && page % 2 == odd_left))
-				x = x + max_width - width;
-			else
-				x = x + max_width + priv->spacing;
-
-			y = y + (max_height - height) / 2;
-
-			/* Adjust for extra allocation */
-			x = x + MAX (0, widget_width -
-			                    (max_width * 2 + priv->spacing * 3)) /
-			            2;
-			y = y + MAX (0, widget_height - (height + priv->spacing * 2)) / 2;
-		} else {
-			x = priv->spacing;
-			y = priv->spacing;
-
-			/* Adjust for extra allocation */
-			x = x + MAX (0, widget_width - (width + priv->spacing * 2)) / 2;
-			y = y + MAX (0, widget_height - (height + priv->spacing * 2)) / 2;
-		}
-
-		page_area->x = x;
-		page_area->y = y;
-	}
-}
-
 static void
 get_doc_page_size (PpsView *view,
                    gint page,
@@ -2227,7 +1973,7 @@ handle_link_preview (PpsView *view)
 	return G_SOURCE_REMOVE;
 }
 
-static void
+void
 pps_view_handle_cursor_over_xy (PpsView *view, gint x, gint y)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
@@ -3163,243 +2909,8 @@ pps_view_set_caret_cursor_position (PpsView *view,
 			gtk_widget_queue_draw (GTK_WIDGET (view));
 	}
 }
+
 /*** GtkWidget implementation ***/
-
-static void
-pps_view_size_request_continuous_dual_page (PpsView *view,
-                                            GtkRequisition *requisition)
-{
-	gint n_pages;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	n_pages = pps_document_get_n_pages (pps_document_model_get_document (priv->model)) + 1;
-	get_page_y_offset (view, n_pages, &requisition->height);
-
-	if (pps_document_model_get_sizing_mode (priv->model) == PPS_SIZING_FREE) {
-		gint max_width;
-
-		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
-		requisition->width = max_width * 2 + priv->spacing * 3;
-	} else {
-		requisition->width = 1;
-	}
-}
-
-static void
-pps_view_size_request_continuous (PpsView *view,
-                                  GtkRequisition *requisition)
-{
-	gint n_pages;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	n_pages = pps_document_get_n_pages (pps_document_model_get_document (priv->model));
-	get_page_y_offset (view, n_pages, &requisition->height);
-
-	if (pps_document_model_get_sizing_mode (priv->model) == PPS_SIZING_FREE) {
-		gint max_width;
-
-		pps_document_model_get_max_page_size (priv->model, &max_width, NULL);
-		requisition->width = max_width + priv->spacing * 2;
-	} else {
-		requisition->width = 1;
-	}
-}
-
-static void
-pps_view_size_request_dual_page (PpsView *view,
-                                 GtkRequisition *requisition)
-{
-	gint width, height;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	PpsDocument *document = pps_document_model_get_document (priv->model);
-	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
-
-	/* Find the largest of the two. */
-	pps_document_model_get_page_size (priv->model,
-	                                  priv->current_page,
-	                                  &width, &height);
-	if (priv->current_page + 1 < pps_document_get_n_pages (document)) {
-		gint width_2, height_2;
-		pps_document_model_get_page_size (priv->model,
-		                                  priv->current_page + 1,
-		                                  &width_2, &height_2);
-		if (width_2 > width) {
-			width = width_2;
-			height = height_2;
-		}
-	}
-
-	if (sizing_mode == PPS_SIZING_FIT_PAGE) {
-		requisition->height = 1;
-	} else {
-		requisition->height = height + priv->spacing * 2;
-	}
-
-	if (sizing_mode == PPS_SIZING_FREE) {
-		requisition->width = width * 2 + priv->spacing * 3;
-	} else {
-		requisition->width = 1;
-	}
-}
-
-static void
-pps_view_size_request_single_page (PpsView *view,
-                                   GtkRequisition *requisition)
-{
-	gint width, height;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
-
-	pps_document_model_get_page_size (priv->model, priv->current_page, &width, &height);
-
-	if (sizing_mode == PPS_SIZING_FIT_PAGE) {
-		requisition->height = 1;
-	} else {
-		requisition->height = height + (2 * priv->spacing);
-	}
-
-	if (sizing_mode == PPS_SIZING_FREE) {
-		requisition->width = width + (2 * priv->spacing);
-	} else {
-		requisition->width = 1;
-	}
-}
-
-static void
-pps_view_size_request (PpsView *view)
-{
-	gboolean dual_page, continuous;
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	if (pps_document_model_get_document (priv->model) == NULL) {
-		priv->requisition.width = 1;
-		priv->requisition.height = 1;
-	} else {
-		dual_page = is_dual_page (view, NULL);
-		continuous = pps_document_model_get_continuous (priv->model);
-
-		if (continuous && dual_page)
-			pps_view_size_request_continuous_dual_page (view, &priv->requisition);
-		else if (continuous)
-			pps_view_size_request_continuous (view, &priv->requisition);
-		else if (dual_page)
-			pps_view_size_request_dual_page (view, &priv->requisition);
-		else
-			pps_view_size_request_single_page (view, &priv->requisition);
-	}
-}
-
-static void
-pps_view_measure (GtkWidget *widget,
-                  GtkOrientation orientation,
-                  int for_size,
-                  int *minimum,
-                  int *natural,
-                  int *minimum_baseline,
-                  int *natural_baseline)
-{
-	PpsView *view = PPS_VIEW (widget);
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-
-	if (natural) {
-		if (orientation == GTK_ORIENTATION_HORIZONTAL)
-			*natural = priv->requisition.width;
-
-		if (orientation == GTK_ORIENTATION_VERTICAL)
-			*natural = priv->requisition.height;
-	}
-
-	if (minimum)
-		*minimum = 0;
-}
-
-static void
-pps_view_size_allocate (GtkWidget *widget,
-                        int width,
-                        int height,
-                        int baseline)
-{
-	PpsView *view = PPS_VIEW (widget);
-	PpsViewPrivate *priv = GET_PRIVATE (view);
-	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
-	GdkRectangle view_area;
-	guint scroll_x, scroll_y;
-	gint x, y;
-
-	if (!pps_document_model_get_document (priv->model))
-		return;
-
-	if (sizing_mode == PPS_SIZING_FIT_WIDTH ||
-	    sizing_mode == PPS_SIZING_FIT_PAGE ||
-	    sizing_mode == PPS_SIZING_AUTOMATIC)
-		pps_view_zoom_for_size (view, width, height);
-
-	pps_view_update_adjustment_values (view);
-	view_update_range_and_current_page (view);
-	priv->pending_scroll = SCROLL_TO_KEEP_POSITION;
-
-	get_scroll_offset (view, &scroll_x, &scroll_y);
-
-	view_area.x = 0;
-	view_area.y = 0;
-	view_area.width = width;
-	view_area.height = height;
-
-	for (GtkWidget *child = gtk_widget_get_first_child (widget);
-	     child != NULL;
-	     child = gtk_widget_get_next_sibling (child)) {
-		GdkRectangle page_area;
-		PpsViewPage *page;
-		gint page_index;
-
-		if (!PPS_IS_VIEW_PAGE (child))
-			continue;
-
-		page = PPS_VIEW_PAGE (child);
-		page_index = pps_view_page_get_page (page);
-
-		if (page_index < 0) {
-			gtk_widget_set_child_visible (GTK_WIDGET (page), FALSE);
-			continue;
-		}
-
-		if (!pps_view_is_page_visible (view, page_index)) {
-			gtk_widget_set_child_visible (GTK_WIDGET (page), FALSE);
-			continue;
-		}
-
-		pps_view_get_page_extents (view, page_index, &page_area);
-		page_area.x -= scroll_x;
-		page_area.y -= scroll_y;
-
-		// TODO: should use CSS padding box
-		gtk_widget_set_child_visible (GTK_WIDGET (page), gdk_rectangle_intersect (&page_area, &view_area, NULL));
-		gtk_widget_size_allocate (GTK_WIDGET (page), &page_area, baseline);
-	}
-
-	for (GtkWidget *child = gtk_widget_get_first_child (widget);
-	     child != NULL;
-	     child = gtk_widget_get_next_sibling (child)) {
-		PpsViewChild *data = g_object_get_data (G_OBJECT (child), "pps-child");
-		GdkRectangle view_area;
-
-		if (!data || !gtk_widget_get_visible (child))
-			continue;
-
-		_pps_view_transform_doc_rect_to_view_rect (view, data->page, &data->doc_rect, &view_area);
-		view_area.x -= scroll_x;
-		view_area.y -= scroll_y;
-
-		gtk_widget_set_size_request (child, view_area.width, view_area.height);
-		// TODO: this is a temporary solution to eliminate the warning
-		gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, view_area.width, NULL, NULL, NULL, NULL);
-		gtk_widget_size_allocate (child, &view_area, baseline);
-	}
-
-	if (pps_document_misc_get_pointer_position (GTK_WIDGET (view), &x, &y))
-		pps_view_handle_cursor_over_xy (view, x, y);
-}
-
 static gboolean
 scroll_to_zoom_cb (GtkEventControllerScroll *self, gdouble dx, gdouble dy, GtkWidget *widget)
 {
@@ -5661,8 +5172,6 @@ pps_view_class_init (PpsViewClass *class)
 	object_class->finalize = pps_view_finalize;
 
 	widget_class->snapshot = pps_view_snapshot;
-	widget_class->measure = pps_view_measure;
-	widget_class->size_allocate = pps_view_size_allocate;
 	widget_class->query_tooltip = pps_view_query_tooltip;
 	widget_class->set_focus_child = pps_view_set_focus_child;
 	widget_class->focus = pps_view_focus;
@@ -5673,6 +5182,8 @@ pps_view_class_init (PpsViewClass *class)
 	class->scroll = pps_view_scroll;
 	class->move_cursor = pps_view_move_cursor;
 	class->activate = pps_view_activate;
+
+	g_type_ensure (PPS_TYPE_VIEW_LAYOUT);
 
 	gtk_widget_class_set_template_from_resource (widget_class,
 	                                             "/org/gnome/papers/ui/view.ui");
@@ -5981,7 +5492,6 @@ static void
 setup_caches (PpsView *view)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
-	priv->height_to_page_cache = pps_view_get_height_to_page_cache (view);
 	priv->pixbuf_cache = pps_pixbuf_cache_new (GTK_WIDGET (view), priv->model, priv->pixbuf_cache_size);
 	priv->page_cache = pps_page_cache_new (pps_document_model_get_document (priv->model));
 
@@ -6046,6 +5556,7 @@ pps_view_document_changed_cb (PpsDocumentModel *model,
 {
 	PpsDocument *document = pps_document_model_get_document (model);
 	PpsViewPrivate *priv = GET_PRIVATE (view);
+	PpsViewLayout *layout = pps_view_get_layout (view);
 
 	pps_view_remove_all (view);
 	clear_caches (view);
@@ -6059,7 +5570,7 @@ pps_view_document_changed_cb (PpsDocumentModel *model,
 
 	setup_caches (view);
 
-	pps_view_size_request (view);
+	pps_view_layout_size_request (layout);
 
 	if (pps_view_has_selection (view))
 		clear_selection (view);
@@ -6115,7 +5626,9 @@ pps_view_sizing_mode_changed_cb (PpsDocumentModel *model,
                                  GParamSpec *pspec,
                                  PpsView *view)
 {
-	pps_view_size_request (view);
+	PpsViewLayout *layout = pps_view_get_layout (view);
+
+	pps_view_layout_size_request (layout);
 
 	gtk_widget_queue_resize (GTK_WIDGET (view));
 }
@@ -6153,9 +5666,11 @@ pps_view_page_layout_changed_cb (PpsDocumentModel *model,
                                  GParamSpec *pspec,
                                  PpsView *view)
 {
+	PpsViewLayout *layout = pps_view_get_layout (view);
+
 	pps_view_queue_rescroll_to_current_page (view);
 
-	pps_view_size_request (view);
+	pps_view_layout_size_request (layout);
 
 	gtk_widget_queue_resize (GTK_WIDGET (view));
 
@@ -6170,8 +5685,9 @@ pps_view_scale_changed_cb (PpsDocumentModel *model,
                            PpsView *view)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
+	PpsViewLayout *layout = pps_view_get_layout (view);
 
-	pps_view_size_request (view);
+	pps_view_layout_size_request (layout);
 
 	if (pps_document_model_get_sizing_mode (priv->model) == PPS_SIZING_FREE)
 		gtk_widget_queue_resize (GTK_WIDGET (view));
@@ -6200,9 +5716,11 @@ pps_view_continuous_changed_cb (PpsDocumentModel *model,
                                 GParamSpec *pspec,
                                 PpsView *view)
 {
+	PpsViewLayout *layout = pps_view_get_layout (view);
+
 	pps_view_queue_rescroll_to_current_page (view);
 
-	pps_view_size_request (view);
+	pps_view_layout_size_request (layout);
 
 	gtk_widget_queue_resize (GTK_WIDGET (view));
 }
@@ -6246,6 +5764,10 @@ pps_view_set_model (PpsView *view,
 	}
 
 	g_set_object (&priv->model, model);
+
+	PpsViewLayout *layout = pps_view_get_layout (view);
+
+	pps_view_layout_set_model (layout, model);
 
 	/* Initialize view from model */
 	gtk_widget_set_direction (GTK_WIDGET (view), pps_document_model_get_rtl (priv->model));
@@ -6589,7 +6111,7 @@ pps_view_zoom_for_size_single_page (PpsView *view,
 	pps_document_model_set_scale (priv->model, scale);
 }
 
-static void
+void
 pps_view_zoom_for_size (PpsView *view,
                         int width,
                         int height)
@@ -6626,9 +6148,11 @@ pps_view_page_fits (PpsView *view,
 {
 	double size;
 	PpsViewPrivate *priv = GET_PRIVATE (view);
+	PpsViewLayout *layout = pps_view_get_layout (view);
 	int widget_width = gtk_widget_get_width (GTK_WIDGET (view));
 	int widget_height = gtk_widget_get_height (GTK_WIDGET (view));
 	PpsSizingMode sizing_mode = pps_document_model_get_sizing_mode (priv->model);
+	GtkRequisition requisition;
 
 	if (sizing_mode == PPS_SIZING_FIT_PAGE)
 		return TRUE;
@@ -6638,23 +6162,24 @@ pps_view_page_fits (PpsView *view,
 	     sizing_mode == PPS_SIZING_AUTOMATIC))
 		return TRUE;
 
-	pps_view_size_request (view);
+	pps_view_layout_size_request (layout);
+	pps_view_layout_get_requisition (layout, &requisition);
 
 	if (orientation == GTK_ORIENTATION_HORIZONTAL) {
-		if (priv->requisition.width == 1) {
+		if (requisition.width == 1) {
 			size = 1.0;
 		} else {
 			if (widget_width > 0.0)
-				size = (double) priv->requisition.width / widget_width;
+				size = (double) requisition.width / widget_width;
 			else
 				size = 1.0;
 		}
 	} else {
-		if (priv->requisition.height == 1) {
+		if (requisition.height == 1) {
 			size = 1.0;
 		} else {
 			if (widget_height > 0.0)
-				size = (double) priv->requisition.height / widget_height;
+				size = (double) requisition.height / widget_height;
 			else
 				size = 1.0;
 		}

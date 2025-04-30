@@ -71,6 +71,7 @@ sources = files(
   'pps-print-operation.c',
   'pps-view.c',
   'pps-view-cursor.c',
+  'pps-view-layout.c',
   'pps-view-page.c',
   'pps-view-presentation.c',
 )

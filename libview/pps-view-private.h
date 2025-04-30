@@ -21,6 +21,13 @@
 #include "pps-view-cursor.h"
 #include "pps-view.h"
 
+typedef struct
+{
+	/* Document */
+	guint page;
+	PpsRectangle doc_rect;
+} PpsViewChild;
+
 /* Information for middle clicking and moving around the doc */
 typedef struct
 {
@@ -47,13 +54,6 @@ typedef enum {
 	SCROLL_TO_KEEP_POSITION,
 	SCROLL_TO_CENTER,
 } PendingScroll;
-
-typedef struct _PpsHeightToPageCache {
-	gint rotation;
-	gboolean dual_even_left;
-	gdouble *height_to_page;
-	gdouble *dual_height_to_page;
-} PpsHeightToPageCache;
 
 /* Information for handling link preview thumbnails */
 typedef struct
@@ -88,11 +88,8 @@ typedef struct _PpsViewPrivate {
 	PpsPixbufCache *pixbuf_cache;
 	gsize pixbuf_cache_size;
 	PpsPageCache *page_cache;
-	PpsHeightToPageCache *height_to_page_cache;
 	PpsViewCursor cursor;
 	GPtrArray *page_widgets;
-
-	GtkRequisition requisition;
 
 	/* Scrolling */
 	GtkAdjustment *hadjustment;
@@ -239,3 +236,25 @@ void _pps_view_focus_form_field (PpsView *view,
 void _pps_view_ensure_rectangle_is_visible (PpsView *view,
                                             gint page,
                                             GdkRectangle *rect);
+void pps_view_zoom_for_size (PpsView *view,
+                             int width,
+                             int height);
+void
+pps_view_update_adjustment_values (PpsView *view);
+void
+view_update_range_and_current_page (PpsView *view);
+void
+get_scroll_offset (PpsView *view,
+                   guint *scroll_x,
+                   guint *scroll_y);
+gboolean
+pps_view_is_page_visible (PpsView *view, gint index);
+
+gint
+pps_view_get_current_page (PpsView *view);
+
+void
+pps_view_set_pending_scroll (PpsView *view, PendingScroll scroll);
+
+void
+pps_view_handle_cursor_over_xy (PpsView *view, gint x, gint y);
