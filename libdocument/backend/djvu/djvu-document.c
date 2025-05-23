@@ -13,6 +13,7 @@
 #include "pps-document-info.h"
 #include "pps-document-links.h"
 #include "pps-document-misc.h"
+#include "pps-document-print.h"
 #include "pps-document-text.h"
 #include "pps-file-exporter.h"
 #include "pps-file-helpers.h"
@@ -40,20 +41,23 @@ static void djvu_document_find_iface_init (PpsDocumentFindInterface *iface);
 static void djvu_document_document_links_iface_init (PpsDocumentLinksInterface *iface);
 static void djvu_selection_iface_init (PpsSelectionInterface *iface);
 static void djvu_document_text_iface_init (PpsDocumentTextInterface *iface);
+static void djvu_document_print_iface_init (PpsDocumentPrintInterface *iface);
 
 G_DEFINE_TYPE_WITH_CODE (DjvuDocument,
                          djvu_document,
                          PPS_TYPE_DOCUMENT,
-                         G_IMPLEMENT_INTERFACE (PPS_TYPE_FILE_EXPORTER,
-                                                djvu_document_file_exporter_iface_init)
-                             G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_FIND,
-                                                    djvu_document_find_iface_init)
-                                 G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_LINKS,
-                                                        djvu_document_document_links_iface_init)
-                                     G_IMPLEMENT_INTERFACE (PPS_TYPE_SELECTION,
-                                                            djvu_selection_iface_init)
-                                         G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_TEXT,
-                                                                djvu_document_text_iface_init))
+                         G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_PRINT,
+                                                djvu_document_print_iface_init)
+                             G_IMPLEMENT_INTERFACE (PPS_TYPE_FILE_EXPORTER,
+                                                    djvu_document_file_exporter_iface_init)
+                                 G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_FIND,
+                                                        djvu_document_find_iface_init)
+                                     G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_LINKS,
+                                                            djvu_document_document_links_iface_init)
+                                         G_IMPLEMENT_INTERFACE (PPS_TYPE_SELECTION,
+                                                                djvu_selection_iface_init)
+                                             G_IMPLEMENT_INTERFACE (PPS_TYPE_DOCUMENT_TEXT,
+                                                                    djvu_document_text_iface_init))
 
 #define PPS_DJVU_ERROR pps_djvu_error_quark ()
 
@@ -775,6 +779,12 @@ djvu_document_text_iface_init (PpsDocumentTextInterface *iface)
 {
 	iface->get_text_mapping = djvu_document_text_get_text_mapping;
 	iface->get_text = djvu_document_text_get_text;
+}
+
+/* PpsDocumentPrint */
+static void
+djvu_document_print_iface_init (PpsDocumentPrintInterface *iface)
+{
 }
 
 /* PpsFileExporterIface */
