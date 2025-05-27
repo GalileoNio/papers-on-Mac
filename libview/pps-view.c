@@ -811,6 +811,16 @@ get_scroll_offset (PpsView *view,
 		*scroll_y = (guint) gtk_adjustment_get_value (priv->vadjustment);
 }
 
+static gboolean
+pps_view_is_page_visible (PpsView *view, gint page_index)
+{
+	PpsViewPrivate *priv = GET_PRIVATE (view);
+	gboolean is_continuous = pps_document_model_get_continuous (priv->model);
+
+	return (!is_continuous && priv->current_page == page_index) ||
+	       (is_continuous && priv->start_page <= page_index && page_index <= priv->end_page);
+}
+
 static void
 add_scroll_binding_keypad (GtkWidgetClass *widget_class,
                            guint keyval,
@@ -3353,7 +3363,7 @@ pps_view_size_allocate (GtkWidget *widget,
 			continue;
 		}
 
-		if (!pps_document_model_get_continuous (priv->model) && !(priv->start_page <= page_index && page_index <= priv->end_page)) {
+		if (!pps_view_is_page_visible (view, page_index)) {
 			gtk_widget_set_child_visible (GTK_WIDGET (page), FALSE);
 			continue;
 		}
