@@ -3335,10 +3335,18 @@ pps_view_size_allocate (GtkWidget *widget,
 	view_area.width = width;
 	view_area.height = height;
 
-	for (guint i = 0; i < priv->page_widgets->len; i++) {
+	for (GtkWidget *child = gtk_widget_get_first_child (widget);
+	     child != NULL;
+	     child = gtk_widget_get_next_sibling (child)) {
 		GdkRectangle page_area;
-		PpsViewPage *page = g_ptr_array_index (priv->page_widgets, i);
-		gint page_index = pps_view_page_get_page (page);
+		PpsViewPage *page;
+		gint page_index;
+
+		if (!PPS_IS_VIEW_PAGE (child))
+			continue;
+
+		page = PPS_VIEW_PAGE (child);
+		page_index = pps_view_page_get_page (page);
 
 		if (page_index < 0) {
 			gtk_widget_set_child_visible (GTK_WIDGET (page), FALSE);
