@@ -3398,9 +3398,6 @@ pps_view_size_allocate (GtkWidget *widget,
 
 	if (pps_document_misc_get_pointer_position (GTK_WIDGET (view), &x, &y))
 		pps_view_handle_cursor_over_xy (view, x, y);
-
-	if (priv->link_preview.popover)
-		gtk_popover_present (GTK_POPOVER (priv->link_preview.popover));
 }
 
 static gboolean
