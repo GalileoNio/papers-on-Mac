@@ -459,11 +459,12 @@ djvu_document_get_page_label (PpsDocument *document,
 	return label;
 }
 
-static GdkPixbuf *
+static GdkTexture *
 djvu_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
 {
 	DjvuDocument *djvu_document = DJVU_DOCUMENT (document);
+	GdkTexture *texture;
 	GdkPixbuf *pixbuf, *rotated_pixbuf;
 	gdouble page_width, page_height;
 	gint thumb_width, thumb_height;
@@ -498,7 +499,8 @@ djvu_document_get_thumbnail (PpsDocument *document,
 
 	g_rw_lock_reader_unlock (&djvu_document->rwlock);
 
-	return rotated_pixbuf;
+	texture = gdk_texture_new_for_pixbuf (rotated_pixbuf);
+	return texture;
 }
 
 static cairo_surface_t *
@@ -627,7 +629,7 @@ djvu_document_class_init (DjvuDocumentClass *klass)
 	pps_document_class->get_page_label = djvu_document_get_page_label;
 	pps_document_class->get_page_size = djvu_document_get_page_size;
 	pps_document_class->render = djvu_document_render;
-	//pps_document_class->get_thumbnail = djvu_document_get_thumbnail;
+	pps_document_class->get_thumbnail = djvu_document_get_thumbnail;
 	pps_document_class->get_thumbnail_surface = djvu_document_get_thumbnail_surface;
 	pps_document_class->get_info = djvu_document_get_info;
 }

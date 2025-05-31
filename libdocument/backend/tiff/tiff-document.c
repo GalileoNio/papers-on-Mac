@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "gdk/gdk.h"
 #include "pps-document-info.h"
 #include "pps-document-misc.h"
 #include "pps-file-exporter.h"
@@ -347,7 +348,7 @@ free_buffer (guchar *pixels, gpointer data)
 	g_free (pixels);
 }
 
-static GdkPixbuf *
+static GdkTexture *
 tiff_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
 {
@@ -357,6 +358,7 @@ tiff_document_get_thumbnail (PpsDocument *document,
 	float x_res, y_res;
 	gint rowstride, bytes;
 	guchar *pixels = NULL;
+	GdkTexture *texture;
 	GdkPixbuf *pixbuf;
 	GdkPixbuf *scaled_pixbuf;
 	GdkPixbuf *rotated_pixbuf;
@@ -438,7 +440,8 @@ tiff_document_get_thumbnail (PpsDocument *document,
 	rotated_pixbuf = gdk_pixbuf_rotate_simple (scaled_pixbuf, 360 - rc->rotation);
 	g_object_unref (scaled_pixbuf);
 
-	return rotated_pixbuf;
+	texture = gdk_texture_new_for_pixbuf (rotated_pixbuf);
+	return texture;
 }
 
 static gchar *
@@ -512,7 +515,7 @@ tiff_document_class_init (TiffDocumentClass *klass)
 	pps_document_class->get_n_pages = tiff_document_get_n_pages;
 	pps_document_class->get_page_size = tiff_document_get_page_size;
 	pps_document_class->render = tiff_document_render;
-	//pps_document_class->get_thumbnail = tiff_document_get_thumbnail;
+	pps_document_class->get_thumbnail = tiff_document_get_thumbnail;
 	pps_document_class->get_page_label = tiff_document_get_page_label;
 	pps_document_class->get_info = tiff_document_get_info;
 }
