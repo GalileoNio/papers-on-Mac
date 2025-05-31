@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "gdk/gdk.h"
 #if !defined(__PPS_PAPERS_DOCUMENT_H_INSIDE__) && !defined(PAPERS_COMPILATION)
 #error "Only <papers-document.h> can be included directly."
 #endif
@@ -74,7 +75,7 @@ struct _PpsDocumentClass {
 	                          PpsPage *page);
 	cairo_surface_t *(*render) (PpsDocument *document,
 	                            PpsRenderContext *rc);
-	GdkPixbuf *(*get_thumbnail) (PpsDocument *document,
+	GdkTexture *(*get_thumbnail) (PpsDocument *document,
 	                             PpsRenderContext *rc);
 	cairo_surface_t *(*get_thumbnail_surface) (PpsDocument *document,
 	                                           PpsRenderContext *rc);
@@ -131,14 +132,11 @@ PPS_PUBLIC
 gchar *pps_document_get_page_label (PpsDocument *document,
                                     gint page_index);
 PPS_PUBLIC
-cairo_surface_t *pps_document_render (PpsDocument *document,
+GdkTexture *pps_document_render (PpsDocument *document,
                                       PpsRenderContext *rc);
 PPS_PUBLIC
-GdkPixbuf *pps_document_get_thumbnail (PpsDocument *document,
+GdkTexture *pps_document_get_thumbnail (PpsDocument *document,
                                        PpsRenderContext *rc);
-PPS_PUBLIC
-cairo_surface_t *pps_document_get_thumbnail_surface (PpsDocument *document,
-                                                     PpsRenderContext *rc);
 PPS_PUBLIC
 guint64 pps_document_get_size (PpsDocument *document);
 PPS_PUBLIC

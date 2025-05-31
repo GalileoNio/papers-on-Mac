@@ -2689,7 +2689,7 @@ extern "C" {
     pub fn pps_document_get_thumbnail(
         document: *mut PpsDocument,
         rc: *mut PpsRenderContext,
-    ) -> *mut gdk_pixbuf::GdkPixbuf;
+    ) -> *mut gdk::GdkTexture;
     pub fn pps_document_get_thumbnail_surface(
         document: *mut PpsDocument,
         rc: *mut PpsRenderContext,

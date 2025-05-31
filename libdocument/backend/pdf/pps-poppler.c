@@ -7,6 +7,7 @@
  */
 
 #include "config.h"
+#include "gdk/gdk.h"
 #include "pps-outlines.h"
 
 #include <gtk/gtk.h>
@@ -470,31 +471,31 @@ pdf_document_render (PpsDocument *document,
 	return surface;
 }
 
-static GdkPixbuf *
+static GdkTexture *
 make_thumbnail_for_page (PopplerPage *poppler_page,
                          PpsRenderContext *rc,
                          gint width,
                          gint height)
 {
-	GdkPixbuf *pixbuf;
+	GdkTexture *texture;
 	cairo_surface_t *surface;
 
 	surface = pdf_page_render (poppler_page, width, height, rc);
 
-	pixbuf = pps_document_misc_pixbuf_from_surface (surface);
+	texture = pps_document_misc_texture_from_surface (surface);
 	cairo_surface_destroy (surface);
 
-	return pixbuf;
+	return texture;
 }
 
-static GdkPixbuf *
+static GdkTexture*
 pdf_document_get_thumbnail (PpsDocument *document,
                             PpsRenderContext *rc)
 {
 	PdfDocument *self = PDF_DOCUMENT (document);
 	PopplerPage *poppler_page;
 	cairo_surface_t *surface;
-	GdkPixbuf *pixbuf = NULL;
+	GdkTexture *texture = NULL;
 	double page_width, page_height;
 	gint width, height;
 
@@ -508,32 +509,23 @@ pdf_document_get_thumbnail (PpsDocument *document,
 	                                             &width, &height);
 
 	if (surface) {
-		pixbuf = pps_document_misc_pixbuf_from_surface (surface);
+		texture = pps_document_misc_texture_from_surface (surface);
 		cairo_surface_destroy (surface);
 	}
 
-	if (pixbuf != NULL) {
-		int thumb_width = (rc->rotation == 90 || rc->rotation == 270) ? gdk_pixbuf_get_height (pixbuf) : gdk_pixbuf_get_width (pixbuf);
-
-		if (thumb_width == width) {
-			GdkPixbuf *rotated_pixbuf;
-
-			rotated_pixbuf = gdk_pixbuf_rotate_simple (pixbuf,
-			                                           (GdkPixbufRotation) (360 - rc->rotation));
-			g_object_unref (pixbuf);
-			pixbuf = rotated_pixbuf;
-		} else {
-			/* The provided thumbnail has a different size */
-			g_object_unref (pixbuf);
-			pixbuf = make_thumbnail_for_page (poppler_page, rc, width, height);
+	if (texture != NULL) {
+		int thumbnail_width = gdk_texture_get_width(texture);
+		if (width != thumbnail_width) {
+			texture = make_thumbnail_for_page(poppler_page, rc, width, height);
 		}
 	} else {
-		/* There is no provided thumbnail. We need to make one. */
-		pixbuf = make_thumbnail_for_page (poppler_page, rc, width, height);
+		/* There is no embedded thumbnail in the document. We need to make one. */
+		/* PDFv2 Spec: Section 12.3.4 Thumbnail images */
+		texture = make_thumbnail_for_page (poppler_page, rc, width, height);
 	}
 	g_rw_lock_reader_unlock (&self->rwlock);
 
-	return pixbuf;
+	return texture;
 }
 
 static cairo_surface_t *

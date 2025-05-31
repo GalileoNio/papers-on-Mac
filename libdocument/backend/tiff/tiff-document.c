@@ -512,7 +512,7 @@ tiff_document_class_init (TiffDocumentClass *klass)
 	pps_document_class->get_n_pages = tiff_document_get_n_pages;
 	pps_document_class->get_page_size = tiff_document_get_page_size;
 	pps_document_class->render = tiff_document_render;
-	pps_document_class->get_thumbnail = tiff_document_get_thumbnail;
+	//pps_document_class->get_thumbnail = tiff_document_get_thumbnail;
 	pps_document_class->get_page_label = tiff_document_get_page_label;
 	pps_document_class->get_info = tiff_document_get_info;
 }

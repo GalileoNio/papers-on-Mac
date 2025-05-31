@@ -373,7 +373,7 @@ pps_job_render_texture_run (PpsJob *job)
 	PpsJobRenderTexture *job_render = PPS_JOB_RENDER_TEXTURE (job);
 	PpsPage *pps_page;
 	PpsRenderContext *rc;
-	cairo_surface_t *surface, *selection = NULL;
+	cairo_surface_t *selection = NULL;
 
 	g_debug ("running render job: page: %d (%p)", job_render->page, job);
 
@@ -385,36 +385,9 @@ pps_job_render_texture_run (PpsJob *job)
 	                                    job_render->target_width, job_render->target_height);
 	g_object_unref (pps_page);
 
-	surface = pps_document_render (pps_job_get_document (job), rc);
+	job_render->texture = pps_document_render (pps_job_get_document (job), rc);
 
-	if (surface == NULL ||
-	    cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS) {
-		g_object_unref (rc);
-
-		if (surface != NULL) {
-			cairo_status_t status = cairo_surface_status (surface);
-			pps_job_failed (job,
-			                PPS_DOCUMENT_ERROR,
-			                PPS_DOCUMENT_ERROR_INVALID,
-			                _ ("Failed to render page %d: %s"),
-			                job_render->page,
-			                cairo_status_to_string (status));
-		} else {
-			pps_job_failed (job,
-			                PPS_DOCUMENT_ERROR,
-			                PPS_DOCUMENT_ERROR_INVALID,
-			                _ ("Failed to render page %d"),
-			                job_render->page);
-		}
-
-		job_render->texture = NULL;
-		return;
-	}
-
-	job_render->texture = pps_document_misc_texture_from_surface (surface);
-	cairo_surface_destroy (surface);
-
-	/* If job was cancelled during the page rendering,
+	/* If job was canceled during the page rendering,
 	 * we return now, so that the thread is finished ASAP
 	 */
 	if (g_cancellable_is_cancelled (pps_job_get_cancellable (job))) {
@@ -611,10 +584,7 @@ pps_job_thumbnail_texture_run (PpsJob *job)
 	                                    priv->target_width, priv->target_height);
 	g_object_unref (page);
 
-	surface = pps_document_get_thumbnail_surface (pps_job_get_document (job), rc);
-
-	priv->thumbnail_texture = pps_document_misc_texture_from_surface (surface);
-	cairo_surface_destroy (surface);
+	priv->thumbnail_texture = pps_document_get_thumbnail (pps_job_get_document (job), rc);
 	g_object_unref (rc);
 	PPS_PROFILER_STOP ();
 

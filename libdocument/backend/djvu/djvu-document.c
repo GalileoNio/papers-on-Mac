@@ -9,6 +9,7 @@
 #include "djvu-document.h"
 #include "djvu-links.h"
 #include "djvu-text-page.h"
+#include "gdk/gdk.h"
 #include "pps-document-find.h"
 #include "pps-document-info.h"
 #include "pps-document-links.h"
@@ -458,7 +459,7 @@ djvu_document_get_page_label (PpsDocument *document,
 	return label;
 }
 
-static GdkPixbuf *
+static GdkTexture *
 djvu_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
 {
@@ -626,7 +627,7 @@ djvu_document_class_init (DjvuDocumentClass *klass)
 	pps_document_class->get_page_label = djvu_document_get_page_label;
 	pps_document_class->get_page_size = djvu_document_get_page_size;
 	pps_document_class->render = djvu_document_render;
-	pps_document_class->get_thumbnail = djvu_document_get_thumbnail;
+	//pps_document_class->get_thumbnail = djvu_document_get_thumbnail;
 	pps_document_class->get_thumbnail_surface = djvu_document_get_thumbnail_surface;
 	pps_document_class->get_info = djvu_document_get_info;
 }

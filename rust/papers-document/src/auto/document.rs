@@ -276,7 +276,7 @@ pub trait DocumentExt: IsA<Document> + 'static {
 
     #[doc(alias = "pps_document_get_thumbnail")]
     #[doc(alias = "get_thumbnail")]
-    fn thumbnail(&self, rc: &impl IsA<RenderContext>) -> Option<gdk_pixbuf::Pixbuf> {
+    fn thumbnail(&self, rc: &impl IsA<RenderContext>) -> Option<gdk::Texture> {
         unsafe {
             from_glib_full(ffi::pps_document_get_thumbnail(
                 self.as_ref().to_glib_none().0,

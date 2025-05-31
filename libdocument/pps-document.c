@@ -5,6 +5,7 @@
  *  Copyright © 2018 Christian Persch
  */
 
+#include "cairo.h"
 #include "config.h"
 
 #include <errno.h>
@@ -13,6 +14,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "gdk/gdk.h"
+#include "glib.h"
+#include "glibconfig.h"
 #include "pps-document-misc.h"
 #include "pps-document.h"
 
@@ -612,29 +616,12 @@ pps_document_get_backend_info (PpsDocument *document, PpsDocumentBackendInfo *in
 	return klass->get_backend_info (document, info);
 }
 
-cairo_surface_t *
+GdkTexture *
 pps_document_render (PpsDocument *document,
                      PpsRenderContext *rc)
 {
 	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
-
-	return klass->render (document, rc);
-}
-
-static GdkPixbuf *
-_pps_document_get_thumbnail (PpsDocument *document,
-                             PpsRenderContext *rc)
-{
-	cairo_surface_t *surface;
-	GdkPixbuf *pixbuf = NULL;
-
-	surface = pps_document_render (document, rc);
-	if (surface != NULL) {
-		pixbuf = pps_document_misc_pixbuf_from_surface (surface);
-		cairo_surface_destroy (surface);
-	}
-
-	return pixbuf;
+	return pps_document_misc_texture_from_surface (klass->render (document, rc));
 }
 
 /**
@@ -642,9 +629,9 @@ _pps_document_get_thumbnail (PpsDocument *document,
  * @document: an #PpsDocument
  * @rc: an #PpsRenderContext
  *
- * Returns: (transfer full): a #GdkPixbuf
+ * Returns: (transfer full): a #GdkTexture
  */
-GdkPixbuf *
+GdkTexture *
 pps_document_get_thumbnail (PpsDocument *document,
                             PpsRenderContext *rc)
 {
@@ -652,25 +639,6 @@ pps_document_get_thumbnail (PpsDocument *document,
 
 	if (klass->get_thumbnail)
 		return klass->get_thumbnail (document, rc);
-
-	return _pps_document_get_thumbnail (document, rc);
-}
-
-/**
- * pps_document_get_thumbnail_surface:
- * @document: an #PpsDocument
- * @rc: an #PpsRenderContext
- *
- * Returns: (transfer full): a #cairo_surface_t
- */
-cairo_surface_t *
-pps_document_get_thumbnail_surface (PpsDocument *document,
-                                    PpsRenderContext *rc)
-{
-	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
-
-	if (klass->get_thumbnail_surface)
-		return klass->get_thumbnail_surface (document, rc);
 
 	return pps_document_render (document, rc);
 }
