@@ -359,9 +359,8 @@ tiff_document_get_thumbnail (PpsDocument *document,
 	gint rowstride, bytes;
 	guchar *pixels = NULL;
 	GdkTexture *texture;
-	GdkPixbuf *pixbuf;
-	GdkPixbuf *scaled_pixbuf;
-	GdkPixbuf *rotated_pixbuf;
+	GdkMemoryTextureBuilder *builder;
+	GBytes *texture_bytes;
 
 	g_rw_lock_reader_lock (&tiff_document->rwlock);
 
@@ -423,24 +422,23 @@ tiff_document_get_thumbnail (PpsDocument *document,
 		return NULL;
 	}
 
-	pixbuf = gdk_pixbuf_new_from_data (pixels, GDK_COLORSPACE_RGB, TRUE, 8,
-	                                   width, height, rowstride,
-	                                   free_buffer, NULL);
+	// build a GdkTexture in memory
+	texture_bytes = g_bytes_new_take (pixels, height * rowstride);
+	builder = gdk_memory_texture_builder_new ();
+	gdk_memory_texture_builder_set_bytes (builder, texture_bytes);
+	gdk_memory_texture_builder_set_stride( builder, rowstride);
+	gdk_memory_texture_builder_set_height (builder, height);
+	gdk_memory_texture_builder_set_width (builder, width);
+	gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_R8G8B8A8);
+	gdk_memory_texture_builder_set_color_state(builder, gdk_color_state_get_srgb ());
+	texture = gdk_memory_texture_builder_build (builder);
+
+	g_object_unref (builder);
+	g_bytes_unref (texture_bytes);
+
 	pop_handlers ();
 
 	g_rw_lock_reader_unlock (&tiff_document->rwlock);
-
-	pps_render_context_compute_scaled_size (rc, width, height * (x_res / y_res),
-	                                        &scaled_width, &scaled_height);
-	scaled_pixbuf = gdk_pixbuf_scale_simple (pixbuf,
-	                                         scaled_width, scaled_height,
-	                                         GDK_INTERP_BILINEAR);
-	g_object_unref (pixbuf);
-
-	rotated_pixbuf = gdk_pixbuf_rotate_simple (scaled_pixbuf, 360 - rc->rotation);
-	g_object_unref (scaled_pixbuf);
-
-	texture = gdk_texture_new_for_pixbuf (rotated_pixbuf);
 	return texture;
 }
 
