@@ -513,12 +513,7 @@ pdf_document_get_thumbnail (PpsDocument *document,
 		cairo_surface_destroy (surface);
 	}
 
-	if (texture != NULL) {
-		int thumbnail_width = gdk_texture_get_width(texture);
-		if (width != thumbnail_width) {
-			texture = make_thumbnail_for_page(poppler_page, rc, width, height);
-		}
-	} else {
+	if (texture == NULL) {
 		/* There is no embedded thumbnail in the document. We need to make one. */
 		/* PDFv2 Spec: Section 12.3.4 Thumbnail images */
 		texture = make_thumbnail_for_page (poppler_page, rc, width, height);

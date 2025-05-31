@@ -459,7 +459,7 @@ djvu_document_get_page_label (PpsDocument *document,
 	return label;
 }
 
-static GdkTexture *
+static GdkPixbuf *
 djvu_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
 {
