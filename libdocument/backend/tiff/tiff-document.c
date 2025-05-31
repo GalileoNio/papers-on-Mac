@@ -342,12 +342,6 @@ tiff_document_render (PpsDocument *document,
 	return rotated_surface;
 }
 
-static void
-free_buffer (guchar *pixels, gpointer data)
-{
-	g_free (pixels);
-}
-
 static GdkTexture *
 tiff_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
