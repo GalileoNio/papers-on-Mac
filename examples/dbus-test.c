@@ -35,8 +35,10 @@ static const gchar introspection_xml[] =
   "  </interface>"
   "</node>";
 
-/* Global document variable */
+/* Global variables */
 static PpsDocument *global_document = NULL;
+static GDBusConnection *test_connection = NULL;
+static GMainLoop *loop = NULL;
 
 /* D-Bus method handlers */
 static void
@@ -313,9 +315,6 @@ load_document (void)
     return TRUE;
 }
 
-/* Connection for testing */
-static GDBusConnection *test_connection = NULL;
-
 /* Callback for GetAnnotations async call */
 static void
 get_annotations_callback (GDBusConnection *connection,
@@ -446,7 +445,6 @@ quit_main_loop_timeout (gpointer user_data)
 int
 main (int argc, char *argv[])
 {
-    GMainLoop *loop;
     GDBusConnection *connection;
     GDBusNodeInfo *introspection_data;
     guint registration_id;
