@@ -221,8 +221,8 @@ template $PpsDocumentView: Adw.BreakpointBin {
 
         Adw.Banner signature_banner {
           title: _("Document has been digitally signed.");
-          button-label: _("View Signature…");
-          button-clicked => $view_signature_details() swapped;
+          button-label: _("Dismiss");
+          button-clicked => $view_dismiss_button_clicked() swapped;
         }
 
         Adw.ToastOverlay toast_overlay {
