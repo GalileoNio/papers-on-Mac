@@ -261,8 +261,9 @@ method_call_handler (GDBusConnection *connection,
 
 /* Load a hardcoded document */
 static gboolean
-load_document (void)
+load_document (int argc, char *argv[])
 {
+	char *file_path;
 	DEBUG_PRINT ("=== LOADING DOCUMENT ===\n");
 
 	/* Initialize the papers document library */
@@ -274,8 +275,12 @@ load_document (void)
 
 	DEBUG_PRINT ("Papers document library initialized successfully\n");
 
+	if (argc > 1) {
+		file_path = argv[1];
+	} else {
+		file_path = "/run/build/papers/libview/tests/utf16le-annot.pdf";
+	}
 	/* Load a real PDF document with annotations */
-	const gchar *file_path = "/run/build/papers/libview/tests/utf16le-annot.pdf";
 	GFile *file = g_file_new_for_path (file_path);
 	gchar *uri = g_file_get_uri (file);
 	GError *error = NULL;
@@ -286,6 +291,8 @@ load_document (void)
 	/* Load document using factory */
 	global_document = pps_document_factory_get_document (uri, &error);
 
+	pps_document_load (global_document, uri, &error);
+
 	if (error) {
 		DEBUG_PRINT ("WARN: Failed to load test document: %s\n", error->message);
 		DEBUG_PRINT ("Continuing with NULL document for D-Bus testing only\n");
@@ -295,8 +302,13 @@ load_document (void)
 		DEBUG_PRINT ("WARN: Document is NULL but no error was set\n");
 		DEBUG_PRINT ("Continuing with NULL document for D-Bus testing only\n");
 	} else {
+		pps_document_load (global_document, uri, NULL);
+
 		gint n_pages = pps_document_get_n_pages (global_document);
 		DEBUG_PRINT ("Document loaded successfully with %d pages\n", n_pages);
+
+		/* Setup document cache for proper rendering */
+		pps_document_setup_cache (global_document);
 
 		/* Check if document supports annotations */
 		if (PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
@@ -462,7 +474,7 @@ main (int argc, char *argv[])
 
 	/* Load the document */
 	DEBUG_PRINT ("Loading document...\n");
-	if (!load_document ()) {
+	if (!load_document (argc, argv)) {
 		DEBUG_PRINT ("ERROR: Failed to load document\n");
 		return 1;
 	}
