@@ -7,9 +7,6 @@
 #include <pps-document.h>
 #include <pps-init.h>
 
-/* Enable debug output */
-#define DEBUG_PRINT(...) g_print ("[DEBUG] " __VA_ARGS__)
-
 /* Forward declarations */
 static gboolean quit_main_loop_timeout (gpointer user_data);
 static gboolean test_dbus_calls_timeout (gpointer user_data);
@@ -33,13 +30,13 @@ handle_get_annotations (PapersTestTest *interface,
                         GDBusMethodInvocation *invocation,
                         gint page_num)
 {
-	DEBUG_PRINT ("=== GET ANNOTATIONS HANDLER (Generated) ===\n");
+	g_debug ("=== GET ANNOTATIONS HANDLER ===");
 
-	DEBUG_PRINT ("  Page number: %d\n", page_num);
-	DEBUG_PRINT ("  Global document: %p\n", global_document);
+	g_debug ("  Page number: %d", page_num);
+	g_debug ("  Global document: %p", global_document);
 
 	if (!global_document) {
-		DEBUG_PRINT ("  No document loaded, returning test annotations\n");
+		g_debug ("  No document loaded, returning test annotations");
 		const gchar *test_annotations[] = {
 			"Test annotation 1: Using generated D-Bus skeleton",
 			"Test annotation 2: Type-safe method handling",
@@ -47,15 +44,15 @@ handle_get_annotations (PapersTestTest *interface,
 			NULL
 		};
 		papers_test_test_complete_get_annotations (interface, invocation, test_annotations);
-		DEBUG_PRINT ("  Returned 3 test annotations for page %d\n", page_num);
+		g_debug ("  Returned 3 test annotations for page %d", page_num);
 		return TRUE;
 	}
 
 	gint n_pages = pps_document_get_n_pages (global_document);
-	DEBUG_PRINT ("  Document has %d pages\n", n_pages);
+	g_debug ("  Document has %d pages", n_pages);
 
 	if (page_num >= n_pages || page_num < 0) {
-		DEBUG_PRINT ("  Invalid page number, returning error\n");
+		g_debug ("  Invalid page number, returning error");
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_INVALID_ARGS,
@@ -65,7 +62,7 @@ handle_get_annotations (PapersTestTest *interface,
 
 	/* Get real annotations from the document */
 	if (!PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
-		DEBUG_PRINT ("  Document doesn't support annotations, returning empty list\n");
+		g_debug ("  Document doesn't support annotations, returning empty list");
 		const gchar *empty_annotations[] = { NULL };
 		papers_test_test_complete_get_annotations (interface, invocation, empty_annotations);
 		return TRUE;
@@ -73,7 +70,7 @@ handle_get_annotations (PapersTestTest *interface,
 
 	PpsPage *page = pps_document_get_page (global_document, page_num);
 	if (!page) {
-		DEBUG_PRINT ("  Failed to get page %d\n", page_num);
+		g_debug ("  Failed to get page %d", page_num);
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_FAILED,
@@ -81,12 +78,12 @@ handle_get_annotations (PapersTestTest *interface,
 		return TRUE;
 	}
 
-	DEBUG_PRINT ("  Getting annotations from page %d\n", page_num);
+	g_debug ("  Getting annotations from page %d", page_num);
 	GList *annots = pps_document_annotations_get_annotations (
 	    PPS_DOCUMENT_ANNOTATIONS (global_document), page);
 
 	guint n_annotations = g_list_length (annots);
-	DEBUG_PRINT ("  Found %u annotations\n", n_annotations);
+	g_debug ("  Found %u annotations", n_annotations);
 
 	/* Convert annotations to string array */
 	gchar **annotation_strings = g_new0 (gchar *, n_annotations + 1);
@@ -101,11 +98,11 @@ handle_get_annotations (PapersTestTest *interface,
 		/* Create a descriptive string for the annotation */
 		annotation_strings[i] = g_strdup_printf ("Type: %d, Content: %s",
 		                                         type, content ? content : "(no content)");
-		DEBUG_PRINT ("    Annotation %d: %s\n", i, annotation_strings[i]);
+		g_debug ("    Annotation %d: %s", i, annotation_strings[i]);
 		i++;
 	}
 
-	DEBUG_PRINT ("  Returning %d real annotations for page %d\n", i, page_num);
+	g_debug ("  Returning %d real annotations for page %d", i, page_num);
 
 	papers_test_test_complete_get_annotations (interface, invocation,
 	                                           (const gchar *const *) annotation_strings);
@@ -115,7 +112,7 @@ handle_get_annotations (PapersTestTest *interface,
 	g_object_unref (page);
 	g_list_free (annots);
 
-	DEBUG_PRINT ("=== END GET ANNOTATIONS HANDLER ===\n");
+	g_debug ("=== END GET ANNOTATIONS HANDLER ===");
 	return TRUE;
 }
 
@@ -124,26 +121,26 @@ handle_render_page (PapersTestTest *interface,
                     GDBusMethodInvocation *invocation,
                     gint page_num)
 {
-	DEBUG_PRINT ("=== RENDER PAGE HANDLER (Generated) ===\n");
+	g_debug ("=== RENDER PAGE HANDLER (Generated) ===");
 
-	DEBUG_PRINT ("  Page number: %d\n", page_num);
-	DEBUG_PRINT ("  Global document: %p\n", global_document);
+	g_debug ("  Page number: %d", page_num);
+	g_debug ("  Global document: %p", global_document);
 
 	if (!global_document) {
-		DEBUG_PRINT ("  No document loaded, returning test render result\n");
+		g_debug ("  No document loaded, returning test render result");
 		gchar *result = g_strdup_printf ("Page %d rendered (test mode using skeleton): 612x792 points",
 		                                 page_num);
 		papers_test_test_complete_render_page (interface, invocation, result);
-		DEBUG_PRINT ("  Returned test render result: %s\n", result);
+		g_debug ("  Returned test render result: %s", result);
 		g_free (result);
 		return TRUE;
 	}
 
 	gint n_pages = pps_document_get_n_pages (global_document);
-	DEBUG_PRINT ("  Document has %d pages\n", n_pages);
+	g_debug ("  Document has %d pages", n_pages);
 
 	if (page_num >= n_pages || page_num < 0) {
-		DEBUG_PRINT ("  Invalid page number, returning error\n");
+		g_debug ("  Invalid page number, returning error");
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_INVALID_ARGS,
@@ -154,7 +151,7 @@ handle_render_page (PapersTestTest *interface,
 	/* Get page information instead of actual rendering */
 	PpsPage *page = pps_document_get_page (global_document, page_num);
 	if (!page) {
-		DEBUG_PRINT ("  Failed to get page %d\n", page_num);
+		g_debug ("  Failed to get page %d", page_num);
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_FAILED,
@@ -166,13 +163,13 @@ handle_render_page (PapersTestTest *interface,
 	gdouble width, height;
 	pps_document_get_page_size (global_document, page_num, &width, &height);
 
-	DEBUG_PRINT ("  Page %d size: %.2f x %.2f\n", page_num, width, height);
+	g_debug ("  Page %d size: %.2f x %.2f", page_num, width, height);
 
 	/* Create result with page information */
 	gchar *result = g_strdup_printf ("Page %d rendered with skeleton: %.2fx%.2f points",
 	                                 page_num, width, height);
 
-	DEBUG_PRINT ("  Returning result: %s\n", result);
+	g_debug ("  Returning result: %s", result);
 
 	papers_test_test_complete_render_page (interface, invocation, result);
 
@@ -180,7 +177,7 @@ handle_render_page (PapersTestTest *interface,
 	g_free (result);
 	g_object_unref (page);
 
-	DEBUG_PRINT ("=== END RENDER PAGE HANDLER ===\n");
+	g_debug ("=== END RENDER PAGE HANDLER ===");
 	return TRUE;
 }
 
@@ -189,16 +186,16 @@ static gboolean
 load_document (int argc, char *argv[])
 {
 	char *file_path;
-	DEBUG_PRINT ("=== LOADING DOCUMENT ===\n");
+	g_debug ("=== LOADING DOCUMENT ===");
 
 	/* Initialize the papers document library */
-	DEBUG_PRINT ("Initializing Papers document library...\n");
+	g_debug ("Initializing Papers document library...");
 	if (!pps_init ()) {
-		DEBUG_PRINT ("ERROR: Failed to initialize Papers document library\n");
+		g_debug ("ERROR: Failed to initialize Papers document library");
 		return FALSE;
 	}
 
-	DEBUG_PRINT ("Papers document library initialized successfully\n");
+	g_debug ("Papers document library initialized successfully");
 
 	if (argc > 1) {
 		file_path = argv[1];
@@ -210,8 +207,8 @@ load_document (int argc, char *argv[])
 	gchar *uri = g_file_get_uri (file);
 	GError *error = NULL;
 
-	DEBUG_PRINT ("Loading document from: %s\n", file_path);
-	DEBUG_PRINT ("URI: %s\n", uri);
+	g_debug ("Loading document from: %s", file_path);
+	g_debug ("URI: %s", uri);
 
 	/* Load document using factory */
 	global_document = pps_document_factory_get_document (uri, &error);
@@ -219,27 +216,27 @@ load_document (int argc, char *argv[])
 	pps_document_load (global_document, uri, &error);
 
 	if (error) {
-		DEBUG_PRINT ("WARN: Failed to load test document: %s\n", error->message);
-		DEBUG_PRINT ("Continuing with NULL document for D-Bus testing only\n");
+		g_debug ("WARN: Failed to load test document: %s", error->message);
+		g_debug ("Continuing with NULL document for D-Bus testing only");
 		g_error_free (error);
 		global_document = NULL;
 	} else if (!global_document) {
-		DEBUG_PRINT ("WARN: Document is NULL but no error was set\n");
-		DEBUG_PRINT ("Continuing with NULL document for D-Bus testing only\n");
+		g_debug ("WARN: Document is NULL but no error was set");
+		g_debug ("Continuing with NULL document for D-Bus testing only");
 	} else {
 		pps_document_load (global_document, uri, NULL);
 
 		gint n_pages = pps_document_get_n_pages (global_document);
-		DEBUG_PRINT ("Document loaded successfully with %d pages\n", n_pages);
+		g_debug ("Document loaded successfully with %d pages", n_pages);
 
 		/* Setup document cache for proper rendering */
 		pps_document_setup_cache (global_document);
 
 		/* Check if document supports annotations */
 		if (PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
-			DEBUG_PRINT ("Document supports annotations interface\n");
+			g_debug ("Document supports annotations interface");
 		} else {
-			DEBUG_PRINT ("Document does NOT support annotations interface\n");
+			g_debug ("Document does NOT support annotations interface");
 		}
 	}
 
@@ -247,8 +244,8 @@ load_document (int argc, char *argv[])
 	g_free (uri);
 	g_object_unref (file);
 
-	DEBUG_PRINT ("Global document set to %p\n", global_document);
-	DEBUG_PRINT ("=== DOCUMENT LOADING COMPLETED ===\n");
+	g_debug ("Global document set to %p", global_document);
+	g_debug ("=== DOCUMENT LOADING COMPLETED ===");
 	return TRUE;
 }
 
@@ -263,25 +260,25 @@ get_annotations_callback (GObject *source_object,
 	GVariant *variant = g_dbus_connection_call_finish (connection, result, &error);
 
 	if (error) {
-		DEBUG_PRINT ("GetAnnotations failed: %s\n", error->message);
-		DEBUG_PRINT ("Error domain: %s\n", g_quark_to_string (error->domain));
-		DEBUG_PRINT ("Error code: %d\n", error->code);
+		g_debug ("GetAnnotations failed: %s", error->message);
+		g_debug ("Error domain: %s", g_quark_to_string (error->domain));
+		g_debug ("Error code: %d", error->code);
 		g_error_free (error);
 	} else {
-		DEBUG_PRINT ("GetAnnotations succeeded!\n");
+		g_debug ("GetAnnotations succeeded!");
 		gchar **annotations;
 		g_variant_get (variant, "(^as)", &annotations);
-		DEBUG_PRINT ("GetAnnotations result: %d annotations\n",
-		             g_strv_length (annotations));
+		g_debug ("GetAnnotations result: %d annotations",
+		         g_strv_length (annotations));
 		for (gint i = 0; annotations[i] != NULL; i++) {
-			DEBUG_PRINT ("  - %s\n", annotations[i]);
+			g_debug ("  - %s", annotations[i]);
 		}
 		g_strfreev (annotations);
 		g_variant_unref (variant);
 	}
 
 	/* Now test RenderPage */
-	DEBUG_PRINT ("--- Testing RenderPage ---\n");
+	g_debug ("--- Testing RenderPage ---");
 	g_dbus_connection_call (
 	    test_connection,
 	    g_dbus_connection_get_unique_name (test_connection),
@@ -308,20 +305,20 @@ render_page_callback (GObject *source_object,
 	GVariant *variant = g_dbus_connection_call_finish (connection, result, &error);
 
 	if (error) {
-		DEBUG_PRINT ("RenderPage failed: %s\n", error->message);
-		DEBUG_PRINT ("Error domain: %s\n", g_quark_to_string (error->domain));
-		DEBUG_PRINT ("Error code: %d\n", error->code);
+		g_debug ("RenderPage failed: %s", error->message);
+		g_debug ("Error domain: %s", g_quark_to_string (error->domain));
+		g_debug ("Error code: %d", error->code);
 		g_error_free (error);
 	} else {
-		DEBUG_PRINT ("RenderPage succeeded!\n");
+		g_debug ("RenderPage succeeded!");
 		gchar *render_result;
 		g_variant_get (variant, "(s)", &render_result);
-		DEBUG_PRINT ("RenderPage result: %s\n", render_result);
+		g_debug ("RenderPage result: %s", render_result);
 		g_free (render_result);
 		g_variant_unref (variant);
 	}
 
-	DEBUG_PRINT ("=== END TESTING D-BUS CALLS ===\n");
+	g_debug ("=== END TESTING D-BUS CALLS ===");
 
 	g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
 }
@@ -330,18 +327,18 @@ render_page_callback (GObject *source_object,
 static void
 test_dbus_calls (gpointer user_data)
 {
-	DEBUG_PRINT ("=== TESTING D-BUS CALLS ===\n");
+	g_debug ("=== TESTING D-BUS CALLS ===");
 
 	if (!test_connection) {
-		DEBUG_PRINT ("ERROR: No test connection available\n");
+		g_debug ("ERROR: No test connection available");
 		return;
 	}
 
-	DEBUG_PRINT ("Using connection: %p\n", test_connection);
-	DEBUG_PRINT ("Connection is closed: %s\n",
-	             g_dbus_connection_is_closed (test_connection) ? "YES" : "NO");
+	g_debug ("Using connection: %p", test_connection);
+	g_debug ("Connection is closed: %s",
+	         g_dbus_connection_is_closed (test_connection) ? "YES" : "NO");
 
-	DEBUG_PRINT ("--- Testing GetAnnotations (async) ---\n");
+	g_debug ("--- Testing GetAnnotations (async) ---");
 
 	/* Test GetAnnotations asynchronously */
 	g_dbus_connection_call (
@@ -363,7 +360,7 @@ test_dbus_calls (gpointer user_data)
 static gboolean
 test_dbus_calls_timeout (gpointer user_data)
 {
-	DEBUG_PRINT ("Timer: Running D-Bus method tests...\n");
+	g_debug ("Timer: Running D-Bus method tests...");
 	test_dbus_calls (user_data);
 
 	return G_SOURCE_REMOVE;
@@ -374,7 +371,7 @@ static gboolean
 quit_main_loop_timeout (gpointer user_data)
 {
 	GMainLoop *loop = (GMainLoop *) user_data;
-	DEBUG_PRINT ("Timer: Quitting main loop...\n");
+	g_debug ("Timer: Quitting main loop...");
 	if (g_main_loop_is_running (loop)) {
 		g_main_loop_quit (loop);
 	}
@@ -387,42 +384,42 @@ main (int argc, char *argv[])
 	GDBusConnection *connection;
 	GError *error = NULL;
 
-	DEBUG_PRINT ("=== STARTING D-BUS TEST ===\n");
-	DEBUG_PRINT ("Arguments: %d\n", argc);
+	g_debug ("=== STARTING D-BUS TEST ===");
+	g_debug ("Arguments: %d", argc);
 	for (int i = 0; i < argc; i++) {
-		DEBUG_PRINT ("  argv[%d]: %s\n", i, argv[i]);
+		g_debug ("  argv[%d]: %s", i, argv[i]);
 	}
 
 	/* Initialize */
 	loop = g_main_loop_new (NULL, FALSE);
-	DEBUG_PRINT ("Main loop created: %p\n", loop);
+	g_debug ("Main loop created: %p", loop);
 
 	/* Load the document */
-	DEBUG_PRINT ("Loading document...\n");
+	g_debug ("Loading document...");
 	if (!load_document (argc, argv)) {
-		DEBUG_PRINT ("ERROR: Failed to load document\n");
+		g_debug ("ERROR: Failed to load document");
 		return 1;
 	}
-	DEBUG_PRINT ("Document loading completed\n");
+	g_debug ("Document loading completed");
 
 	/* Get session bus */
-	DEBUG_PRINT ("Getting session bus...\n");
+	g_debug ("Getting session bus...");
 	connection = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
 	if (error) {
-		DEBUG_PRINT ("ERROR: Failed to get session bus: %s\n", error->message);
+		g_debug ("ERROR: Failed to get session bus: %s", error->message);
 		g_error_free (error);
 		return 1;
 	}
-	DEBUG_PRINT ("Session bus connection: %p\n", connection);
-	DEBUG_PRINT ("Connection unique name: %s\n",
-	             g_dbus_connection_get_unique_name (connection));
+	g_debug ("Session bus connection: %p", connection);
+	g_debug ("Connection unique name: %s",
+	         g_dbus_connection_get_unique_name (connection));
 
 	/* Store connection for testing */
 	test_connection = g_object_ref (connection);
-	DEBUG_PRINT ("Test connection stored: %p\n", test_connection);
+	g_debug ("Test connection stored: %p", test_connection);
 
 	/* Create skeleton and connect signal handlers */
-	DEBUG_PRINT ("Creating D-Bus skeleton...\n");
+	g_debug ("Creating D-Bus skeleton...");
 	skeleton = papers_test_test_skeleton_new ();
 
 	g_signal_connect (skeleton, "handle-get-annotations",
@@ -435,25 +432,25 @@ main (int argc, char *argv[])
 	                                       connection,
 	                                       "/org/gnome/Papers/Test",
 	                                       &error)) {
-		DEBUG_PRINT ("ERROR: Failed to export interface: %s\n", error->message);
+		g_debug ("ERROR: Failed to export interface: %s", error->message);
 		g_error_free (error);
 		return 1;
 	}
 
-	DEBUG_PRINT ("Interface exported successfully on /org/gnome/Papers/Test\n");
+	g_debug ("Interface exported successfully on /org/gnome/Papers/Test");
 
 	/* Schedule D-Bus tests to run after main loop starts */
-	DEBUG_PRINT ("Scheduling D-Bus method tests...\n");
+	g_debug ("Scheduling D-Bus method tests...");
 	g_timeout_add (1000, (GSourceFunc) test_dbus_calls_timeout, loop);
 
 	/* Run main loop to handle D-Bus registration and method calls */
-	DEBUG_PRINT ("Starting main loop...\n");
+	g_debug ("Starting main loop...");
 	g_main_loop_run (loop);
 
-	DEBUG_PRINT ("Main loop ended. D-Bus test completed.\n");
+	g_debug ("Main loop ended. D-Bus test completed.");
 
 	/* Cleanup */
-	DEBUG_PRINT ("Cleaning up...\n");
+	g_debug ("Cleaning up...");
 	if (skeleton)
 		g_object_unref (skeleton);
 	g_object_unref (connection);
@@ -463,6 +460,6 @@ main (int argc, char *argv[])
 		g_object_unref (global_document);
 	g_main_loop_unref (loop);
 
-	DEBUG_PRINT ("=== D-BUS TEST COMPLETED ===\n");
+	g_debug ("=== D-BUS TEST COMPLETED ===");
 	return 0;
 }
