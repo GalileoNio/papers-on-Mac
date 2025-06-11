@@ -6,6 +6,7 @@
 #include <pps-document-factory.h>
 #include <pps-document.h>
 #include <pps-init.h>
+#include <unistd.h>
 
 /* Forward declarations */
 static gboolean quit_main_loop_timeout (gpointer user_data);
@@ -23,6 +24,7 @@ static PpsDocument *global_document = NULL;
 static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
 static PapersTestTest *skeleton = NULL;
+static gboolean daemon_mode = FALSE;
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
@@ -198,7 +200,16 @@ load_document (int argc, char *argv[])
 	g_debug ("Papers document library initialized successfully");
 
 	if (argc > 1) {
-		file_path = argv[1];
+		/* Skip --daemon argument if present */
+		if (g_strcmp0 (argv[1], "--daemon") == 0) {
+			if (argc > 2) {
+				file_path = argv[2];
+			} else {
+				file_path = "/run/build/papers/libview/tests/utf16le-annot.pdf";
+			}
+		} else {
+			file_path = argv[1];
+		}
 	} else {
 		file_path = "/run/build/papers/libview/tests/utf16le-annot.pdf";
 	}
@@ -390,6 +401,19 @@ main (int argc, char *argv[])
 		g_debug ("  argv[%d]: %s", i, argv[i]);
 	}
 
+	/* Check for daemon mode */
+	if (argc > 1 && g_strcmp0 (argv[1], "--daemon") == 0) {
+		daemon_mode = TRUE;
+		g_debug ("Running in daemon mode");
+
+		/* Become a daemon process */
+		if (daemon (1, 0) != 0) {
+			g_debug ("ERROR: Failed to daemonize");
+			return 1;
+		}
+		g_debug ("Successfully daemonized");
+	}
+
 	/* Initialize */
 	loop = g_main_loop_new (NULL, FALSE);
 	g_debug ("Main loop created: %p", loop);
@@ -398,7 +422,11 @@ main (int argc, char *argv[])
 	g_debug ("Loading document...");
 	if (!load_document (argc, argv)) {
 		g_debug ("ERROR: Failed to load document");
-		return 1;
+		if (!daemon_mode) {
+			return 1;
+		}
+		/* In daemon mode, continue even without a document */
+		g_debug ("Continuing in daemon mode without document");
 	}
 	g_debug ("Document loading completed");
 
@@ -439,12 +467,19 @@ main (int argc, char *argv[])
 
 	g_debug ("Interface exported successfully on /org/gnome/Papers/Test");
 
-	/* Schedule D-Bus tests to run after main loop starts */
-	g_debug ("Scheduling D-Bus method tests...");
-	g_timeout_add (1000, (GSourceFunc) test_dbus_calls_timeout, loop);
+	/* Schedule D-Bus tests to run after main loop starts (only in non-daemon mode) */
+	if (!daemon_mode) {
+		g_debug ("Scheduling D-Bus method tests...");
+		g_timeout_add (1000, (GSourceFunc) test_dbus_calls_timeout, loop);
+	} else {
+		g_debug ("Running in daemon mode - no self-tests scheduled");
+	}
 
 	/* Run main loop to handle D-Bus registration and method calls */
 	g_debug ("Starting main loop...");
+	if (daemon_mode) {
+		g_debug ("Running in daemon mode - will run indefinitely");
+	}
 	g_main_loop_run (loop);
 
 	g_debug ("Main loop ended. D-Bus test completed.");

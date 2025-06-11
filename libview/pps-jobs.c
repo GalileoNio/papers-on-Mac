@@ -7,6 +7,9 @@
 
 #include <config.h>
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "cairo.h"
 #include "pps-debug.h"
 #include "pps-document-annotations.h"
@@ -812,6 +815,109 @@ pps_dupfd (int fd,
 	return new_fd;
 }
 
+/* Test function to spawn sidecar process with bubblewrap for document loading */
+static void
+_pps_spawn_sidecar_process (const char *document_uri)
+{
+	pid_t pid;
+	const char *dbus_test_path = NULL;
+	char *document_path = NULL;
+
+	g_debug ("Attempting to spawn sidecar process for document: %s", document_uri);
+
+	/* Convert URI to local path if it's a file:// URI */
+	if (g_str_has_prefix (document_uri, "file://")) {
+		GFile *file = g_file_new_for_uri (document_uri);
+		document_path = g_file_get_path (file);
+		g_object_unref (file);
+
+		if (!document_path) {
+			g_debug ("Could not convert URI to local path, skipping sidecar spawn");
+			return;
+		}
+	} else {
+		g_debug ("URI is not a local file, skipping sidecar spawn");
+		return;
+	}
+
+	/* Try to find the dbus-test executable in various locations */
+	const char *search_paths[] = {
+		"./examples/dbus-test",          /* Build directory */
+		"../examples/dbus-test",         /* Parent build directory */
+		"../../examples/dbus-test",      /* Grandparent build directory */
+		"/app/bin/dbus-test",            /* Flatpak application directory */
+		"/usr/bin/dbus-test",            /* System directory */
+		"/usr/local/bin/dbus-test",      /* Local installation */
+		"/usr/libexec/papers/dbus-test", /* Legacy location */
+		NULL
+	};
+
+	for (int i = 0; search_paths[i] != NULL; i++) {
+		if (g_file_test (search_paths[i], G_FILE_TEST_IS_EXECUTABLE)) {
+			dbus_test_path = search_paths[i];
+			break;
+		}
+	}
+
+	if (!dbus_test_path) {
+		g_debug ("Could not find dbus-test executable in any of the search paths, skipping sidecar spawn");
+		g_free (document_path);
+		return;
+	}
+
+	g_debug ("Found dbus-test at: %s", dbus_test_path);
+	g_debug ("Document path: %s", document_path);
+
+	pid = fork ();
+	if (pid == 0) {
+		/* Child process - exec sidecar with bubblewrap */
+		char *document_dir = g_path_get_dirname (document_path);
+		const char *runtime_dir = g_get_user_runtime_dir ();
+
+		char *bwrap_args[] = {
+			"bwrap",
+			"--dev-bind", "/dev", "/dev",
+			"--proc", "/proc",
+			"--tmpfs", "/tmp",
+			"--ro-bind", "/usr", "/usr",
+			"--ro-bind", "/lib", "/lib",
+			"--ro-bind", "/lib64", "/lib64",
+			"--ro-bind", "/bin", "/bin",
+			"--ro-bind", "/sbin", "/sbin",
+			"--bind", "/run/user", "/run/user",      /* For D-Bus session */
+			"--ro-bind", document_dir, document_dir, /* Bind document directory */
+			"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
+			"--unshare-all",
+			"--share-net",
+			"--die-with-parent",
+			(char *) dbus_test_path,
+			"--daemon",
+			document_path,
+			NULL
+		};
+
+		g_debug ("Executing: bwrap with dbus-test --daemon %s", document_path);
+		execvp ("bwrap", bwrap_args);
+
+		/* If bwrap fails, try running without sandboxing */
+		g_debug ("bwrap failed, trying without sandboxing");
+		execlp (dbus_test_path, "dbus-test", "--daemon", document_path, NULL);
+
+		/* If we get here, both failed */
+		g_debug ("ERROR: Failed to exec sidecar process");
+		g_free (document_dir);
+		_exit (1);
+	} else if (pid > 0) {
+		/* Parent process */
+		g_debug ("Spawned sidecar process with PID: %d for document: %s", pid, document_path);
+		/* Don't wait for child - let it run as daemon */
+	} else {
+		g_debug ("ERROR: Failed to fork for sidecar process");
+	}
+
+	g_free (document_path);
+}
+
 static void
 pps_job_load_run (PpsJob *job)
 {
@@ -883,6 +989,12 @@ pps_job_load_run (PpsJob *job)
 		pps_job_failed_from_error (job, error);
 		g_error_free (error);
 	} else {
+		/* Test: spawn sidecar process with same document if enabled */
+		if (g_getenv ("PPS_ENABLE_SIDECAR_LOADING") != NULL && priv->uri) {
+			g_debug ("PPS_ENABLE_SIDECAR_LOADING set, spawning sidecar for: %s", priv->uri);
+			_pps_spawn_sidecar_process (priv->uri);
+		}
+
 		pps_job_succeeded (job);
 	}
 }
