@@ -541,6 +541,7 @@ comics_document_render_pixbuf (PpsDocument *document,
 	ComicsDocument *comics_document = COMICS_DOCUMENT (document);
 	const char *page_path;
 	GError *error = NULL;
+	const char *name;
 
 	page_path = g_ptr_array_index (comics_document->page_names, rc->page->index);
 
@@ -556,39 +557,39 @@ comics_document_render_pixbuf (PpsDocument *document,
 	                  rc);
 
 	while (1) {
-		const char *name;
-
 		if (!pps_archive_read_next_header (comics_document->archive, &error)) {
 			if (error != NULL) {
 				g_warning ("Fatal error handling archive (%s): %s", G_STRFUNC, error->message);
 				g_error_free (error);
 			}
-			break;
+			return NULL;
 		}
 
 		name = pps_archive_get_entry_pathname (comics_document->archive);
 		if (g_strcmp0 (name, page_path) == 0) {
-			size_t size = pps_archive_get_entry_size (comics_document->archive);
-			char *buf;
-			ssize_t read;
-
-			buf = g_malloc (size);
-			read = pps_archive_read_data (comics_document->archive, buf, size, &error);
-			if (read <= 0) {
-				if (read < 0) {
-					g_warning ("Fatal error reading '%s' in archive: %s", name, error->message);
-					g_error_free (error);
-				} else {
-					g_warning ("Read an empty file from the archive");
-				}
-			} else {
-				gdk_pixbuf_loader_write (loader, (guchar *) buf, size, NULL);
-			}
-			g_free (buf);
-			gdk_pixbuf_loader_close (loader, NULL);
+			// found the page we want to render
 			break;
 		}
 	}
+
+	size_t size = pps_archive_get_entry_size (comics_document->archive);
+	char *buf;
+	ssize_t read;
+
+	buf = g_malloc (size);
+	read = pps_archive_read_data (comics_document->archive, buf, size, &error);
+	if (read <= 0) {
+		if (read < 0) {
+			g_warning ("Fatal error reading '%s' in archive: %s", name, error->message);
+			g_error_free (error);
+		} else {
+			g_warning ("Read an empty file from the archive");
+		}
+	} else {
+		gdk_pixbuf_loader_write (loader, (guchar *) buf, size, NULL);
+	}
+	g_free (buf);
+	gdk_pixbuf_loader_close (loader, NULL);
 
 	tmp_pixbuf = gdk_pixbuf_loader_get_pixbuf (loader);
 	if (tmp_pixbuf) {
