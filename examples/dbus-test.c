@@ -406,12 +406,18 @@ main (int argc, char *argv[])
 		daemon_mode = TRUE;
 		g_debug ("Running in daemon mode");
 
-		/* Become a daemon process */
-		if (daemon (1, 0) != 0) {
+		/* Become a daemon process
+		 * When G_MESSAGES_DEBUG is set, keep file descriptors open for debugging
+		 * This prevents "Connection reset by peer" errors when debugging
+		 */
+		const char *debug_env = g_getenv ("G_MESSAGES_DEBUG");
+		gboolean keep_fds_open = (debug_env != NULL);
+
+		if (daemon (1, keep_fds_open ? 1 : 0) != 0) {
 			g_debug ("ERROR: Failed to daemonize");
 			return 1;
 		}
-		g_debug ("Successfully daemonized");
+		g_debug ("Successfully daemonized (keep_fds_open=%s)", keep_fds_open ? "true" : "false");
 	}
 
 	/* Initialize */

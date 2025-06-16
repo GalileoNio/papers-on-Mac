@@ -18,6 +18,7 @@
 #include "pps-init.h"
 
 static int pps_init_count;
+static gboolean daemon_already_spawned = FALSE;
 
 /* Test function to spawn D-Bus daemon with bubblewrap */
 static void
@@ -55,6 +56,9 @@ _pps_spawn_dbus_daemon (void)
 
 	pid = fork ();
 	if (pid == 0) {
+		/* Child process - set environment variable to prevent recursive spawning */
+		setenv ("PPS_DBUS_DAEMON_CHILD", "1", 1);
+
 		/* Child process - exec with bubblewrap */
 		/* Commenting out bwrap due to Flatpak permission issues */
 		// const char *runtime_dir = g_get_user_runtime_dir ();
@@ -129,9 +133,18 @@ pps_init (void)
 	have_backends = _pps_document_factory_init ();
 
 	/* Test: spawn D-Bus daemon with bubblewrap */
-	if (g_getenv ("PPS_ENABLE_DBUS_DAEMON") != NULL) {
+	if (g_getenv ("PPS_ENABLE_DBUS_DAEMON") != NULL &&
+	    g_getenv ("PPS_DBUS_DAEMON_CHILD") == NULL &&
+	    !daemon_already_spawned) {
 		g_debug ("PPS_ENABLE_DBUS_DAEMON set, spawning test daemon");
+		daemon_already_spawned = TRUE;
 		_pps_spawn_dbus_daemon ();
+	} else if (g_getenv ("PPS_ENABLE_DBUS_DAEMON") != NULL) {
+		if (g_getenv ("PPS_DBUS_DAEMON_CHILD") != NULL) {
+			g_debug ("Skipping daemon spawn - already running as daemon child");
+		} else if (daemon_already_spawned) {
+			g_debug ("Skipping daemon spawn - daemon already spawned in this process");
+		}
 	}
 
 	return have_backends;
