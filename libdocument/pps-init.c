@@ -56,32 +56,36 @@ _pps_spawn_dbus_daemon (void)
 	pid = fork ();
 	if (pid == 0) {
 		/* Child process - exec with bubblewrap */
-		const char *runtime_dir = g_get_user_runtime_dir ();
-		char *bwrap_args[] = {
-			"bwrap",
-			"--dev-bind", "/dev", "/dev",
-			"--proc", "/proc",
-			"--tmpfs", "/tmp",
-			"--ro-bind", "/usr", "/usr",
-			"--ro-bind", "/lib", "/lib",
-			"--ro-bind", "/lib64", "/lib64",
-			"--ro-bind", "/bin", "/bin",
-			"--ro-bind", "/sbin", "/sbin",
-			"--bind", "/run/user", "/run/user", /* For D-Bus session */
-			"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
-			"--unshare-all",
-			"--share-net",
-			"--die-with-parent",
-			(char *) dbus_test_path,
-			"--daemon",
-			NULL
-		};
+		/* Commenting out bwrap due to Flatpak permission issues */
+		// const char *runtime_dir = g_get_user_runtime_dir ();
+		// char *bwrap_args[] = {
+		// 	"bwrap",
+		// 	"--dev-bind", "/dev", "/dev",
+		// 	"--proc", "/proc",
+		// 	"--tmpfs", "/tmp",
+		// 	"--ro-bind", "/usr", "/usr",
+		// 	"--ro-bind", "/lib", "/lib",
+		// 	"--ro-bind", "/lib64", "/lib64",
+		// 	"--ro-bind", "/bin", "/bin",
+		// 	"--ro-bind", "/sbin", "/sbin",
+		// 	"--bind", "/run/user", "/run/user", /* For D-Bus session */
+		// 	"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
+		// 	"--unshare-all",
+		// 	"--share-net",
+		// 	"--die-with-parent",
+		// 	(char *) dbus_test_path,
+		// 	"--daemon",
+		// 	NULL
+		// };
 
-		g_debug ("Executing: bwrap with dbus-test --daemon");
-		execvp ("bwrap", bwrap_args);
+		// g_debug ("Executing: bwrap with dbus-test --daemon");
+		// execvp ("bwrap", bwrap_args);
 
-		/* If bwrap fails, try running without sandboxing */
-		g_debug ("bwrap failed, trying without sandboxing");
+		// /* If bwrap fails, try running without sandboxing */
+		// g_debug ("bwrap failed, trying without sandboxing");
+
+		/* Running without sandboxing due to Flatpak permissions */
+		g_debug ("Running dbus-test daemon without sandboxing");
 		execlp (dbus_test_path, "dbus-test", "--daemon", NULL);
 
 		/* If we get here, both failed */

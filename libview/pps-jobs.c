@@ -871,41 +871,44 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	pid = fork ();
 	if (pid == 0) {
 		/* Child process - exec sidecar with bubblewrap */
-		char *document_dir = g_path_get_dirname (document_path);
-		const char *runtime_dir = g_get_user_runtime_dir ();
+		/* Commenting out bwrap due to Flatpak permission issues */
+		// char *document_dir = g_path_get_dirname (document_path);
+		// const char *runtime_dir = g_get_user_runtime_dir ();
 
-		char *bwrap_args[] = {
-			"bwrap",
-			"--dev-bind", "/dev", "/dev",
-			"--proc", "/proc",
-			"--tmpfs", "/tmp",
-			"--ro-bind", "/usr", "/usr",
-			"--ro-bind", "/lib", "/lib",
-			"--ro-bind", "/lib64", "/lib64",
-			"--ro-bind", "/bin", "/bin",
-			"--ro-bind", "/sbin", "/sbin",
-			"--bind", "/run/user", "/run/user",      /* For D-Bus session */
-			"--ro-bind", document_dir, document_dir, /* Bind document directory */
-			"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
-			"--unshare-all",
-			"--share-net",
-			"--die-with-parent",
-			(char *) dbus_test_path,
-			"--daemon",
-			document_path,
-			NULL
-		};
+		// char *bwrap_args[] = {
+		// 	"bwrap",
+		// 	"--dev-bind", "/dev", "/dev",
+		// 	"--proc", "/proc",
+		// 	"--tmpfs", "/tmp",
+		// 	"--ro-bind", "/usr", "/usr",
+		// 	"--ro-bind", "/lib", "/lib",
+		// 	"--ro-bind", "/lib64", "/lib64",
+		// 	"--ro-bind", "/bin", "/bin",
+		// 	"--ro-bind", "/sbin", "/sbin",
+		// 	"--bind", "/run/user", "/run/user",      /* For D-Bus session */
+		// 	"--ro-bind", document_dir, document_dir, /* Bind document directory */
+		// 	"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
+		// 	"--unshare-all",
+		// 	"--share-net",
+		// 	"--die-with-parent",
+		// 	(char *) dbus_test_path,
+		// 	"--daemon",
+		// 	document_path,
+		// 	NULL
+		// };
 
-		g_debug ("Executing: bwrap with dbus-test --daemon %s", document_path);
-		execvp ("bwrap", bwrap_args);
+		// g_debug ("Executing: bwrap with dbus-test --daemon %s", document_path);
+		// execvp ("bwrap", bwrap_args);
 
-		/* If bwrap fails, try running without sandboxing */
-		g_debug ("bwrap failed, trying without sandboxing");
+		// /* If bwrap fails, try running without sandboxing */
+		// g_debug ("bwrap failed, trying without sandboxing");
+
+		/* Running without sandboxing due to Flatpak permissions */
+		g_debug ("Running sidecar process without sandboxing for: %s", document_path);
 		execlp (dbus_test_path, "dbus-test", "--daemon", document_path, NULL);
 
 		/* If we get here, both failed */
 		g_debug ("ERROR: Failed to exec sidecar process");
-		g_free (document_dir);
 		_exit (1);
 	} else if (pid > 0) {
 		/* Parent process */
