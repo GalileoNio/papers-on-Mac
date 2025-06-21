@@ -815,6 +815,10 @@ pps_dupfd (int fd,
 	return new_fd;
 }
 
+/* Forward declaration */
+static gchar *request_dbus_path_from_daemon (const gchar *document_uri);
+static void notify_daemon_of_sidecar_spawn (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid);
+
 /* Test function to spawn sidecar process with bubblewrap for document loading */
 static void
 _pps_spawn_sidecar_process (const char *document_uri)
@@ -822,8 +826,33 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	pid_t pid;
 	const char *dbus_test_path = NULL;
 	char *document_path = NULL;
+	gchar *dbus_path = NULL;
 
 	g_debug ("Attempting to spawn sidecar process for document: %s", document_uri);
+
+	/* Convert URI to local path if it's a file:// URI */
+	if (g_str_has_prefix (document_uri, "file://")) {
+		GFile *file = g_file_new_for_uri (document_uri);
+		document_path = g_file_get_path (file);
+		g_object_unref (file);
+
+		if (!document_path) {
+			g_debug ("Could not convert URI to local path, skipping sidecar spawn");
+			return;
+		}
+	} else {
+		g_debug ("URI is not a local file, skipping sidecar spawn");
+		return;
+	}
+
+	/* Request D-Bus path assignment from daemon */
+	dbus_path = request_dbus_path_from_daemon (document_uri);
+	if (!dbus_path) {
+		g_debug ("Failed to get D-Bus path assignment, aborting sidecar spawn");
+		g_free (document_path);
+		return;
+	}
+	g_debug ("Using daemon-assigned D-Bus path: %s", dbus_path);
 
 	/* Convert URI to local path if it's a file:// URI */
 	if (g_str_has_prefix (document_uri, "file://")) {
@@ -862,11 +891,13 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	if (!dbus_test_path) {
 		g_debug ("Could not find dbus-test executable in any of the search paths, skipping sidecar spawn");
 		g_free (document_path);
+		g_free (dbus_path);
 		return;
 	}
 
 	g_debug ("Found dbus-test at: %s", dbus_test_path);
 	g_debug ("Document path: %s", document_path);
+	g_debug ("Will spawn sidecar with D-Bus path: %s", dbus_path);
 
 	pid = fork ();
 	if (pid == 0) {
@@ -904,8 +935,8 @@ _pps_spawn_sidecar_process (const char *document_uri)
 		// g_debug ("bwrap failed, trying without sandboxing");
 
 		/* Running without sandboxing due to Flatpak permissions */
-		g_debug ("Running sidecar process without sandboxing for: %s", document_path);
-		execlp (dbus_test_path, "dbus-test", "--daemon", document_path, NULL);
+		g_debug ("Running sidecar process with D-Bus path: %s for document: %s", dbus_path, document_path);
+		execlp (dbus_test_path, "dbus-test", "--daemon", "--dbus-path", dbus_path, document_path, NULL);
 
 		/* If we get here, both failed */
 		g_debug ("ERROR: Failed to exec sidecar process");
@@ -913,12 +944,100 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	} else if (pid > 0) {
 		/* Parent process */
 		g_debug ("Spawned sidecar process with PID: %d for document: %s", pid, document_path);
+		g_debug ("Sidecar assigned D-Bus path: %s", dbus_path);
+
+		/* Notify daemon about new sidecar process */
+		notify_daemon_of_sidecar_spawn (document_uri, dbus_path, pid);
+
 		/* Don't wait for child - let it run as daemon */
 	} else {
 		g_debug ("ERROR: Failed to fork for sidecar process");
 	}
 
 	g_free (document_path);
+	g_free (dbus_path);
+}
+
+/* Function to request D-Bus path from daemon and spawn sidecar */
+static gchar *
+request_dbus_path_from_daemon (const gchar *document_uri)
+{
+	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
+	gchar *request_file = g_build_filename (runtime_dir, "papers-daemon-request", NULL);
+	gchar *response_file = g_build_filename (runtime_dir, "papers-daemon-response", NULL);
+	gchar *assigned_path = NULL;
+	GError *error = NULL;
+
+	g_debug ("Requesting D-Bus path assignment from daemon for URI: %s", document_uri);
+
+	/* Write request to file with format: URI|PID */
+	gchar *request_content = g_strdup_printf ("%s|%d\n", document_uri, getpid ());
+	if (!g_file_set_contents (request_file, request_content, -1, &error)) {
+		g_debug ("Failed to write daemon request: %s", error->message);
+		g_error_free (error);
+		goto cleanup;
+	}
+
+	/* Wait for daemon response (up to 5 seconds) */
+	for (int i = 0; i < 50; i++) {
+		if (g_file_test (response_file, G_FILE_TEST_EXISTS)) {
+			gchar *response_content = NULL;
+			if (g_file_get_contents (response_file, &response_content, NULL, &error)) {
+				g_strstrip (response_content);
+				if (g_str_has_prefix (response_content, "/org/gnome/Papers/Doc")) {
+					assigned_path = g_strdup (response_content);
+					g_debug ("Daemon assigned D-Bus path: %s", assigned_path);
+				}
+				g_free (response_content);
+			}
+
+			/* Clean up response file */
+			unlink (response_file);
+			break;
+		}
+		g_usleep (100000); /* 100ms */
+	}
+
+	if (!assigned_path) {
+		g_debug ("Daemon did not respond with path assignment, using fallback");
+		assigned_path = g_strdup_printf ("/org/gnome/Papers/Doc%d", g_random_int_range (1000, 9999));
+	}
+
+	/* Clean up request file */
+	unlink (request_file);
+
+cleanup:
+	g_free (runtime_dir);
+	g_free (request_file);
+	g_free (response_file);
+	g_free (request_content);
+
+	return assigned_path;
+}
+
+/* Function to notify daemon that sidecar process was spawned */
+static void
+notify_daemon_of_sidecar_spawn (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid)
+{
+	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
+	gchar *spawn_file = g_build_filename (runtime_dir, "papers-sidecar-spawn", NULL);
+	GError *error = NULL;
+
+	g_debug ("Notifying daemon of sidecar spawn: URI=%s, Path=%s, PID=%d",
+	         document_uri, dbus_path, sidecar_pid);
+
+	/* Write spawn notification with format: URI|DBUS_PATH|PID */
+	gchar *spawn_content = g_strdup_printf ("%s|%s|%d\n", document_uri, dbus_path, sidecar_pid);
+	if (!g_file_set_contents (spawn_file, spawn_content, -1, &error)) {
+		g_debug ("Failed to write sidecar spawn notification: %s", error->message);
+		g_error_free (error);
+	} else {
+		g_debug ("Wrote sidecar spawn notification to %s", spawn_file);
+	}
+
+	g_free (runtime_dir);
+	g_free (spawn_file);
+	g_free (spawn_content);
 }
 
 static void
