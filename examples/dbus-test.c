@@ -1,4 +1,6 @@
 #include "papers-test-dbus.h"
+#include "shared-memory.h"
+#include <cairo.h>
 #include <gio/gio.h>
 #include <glib.h>
 #include <pps-backend-info.h>
@@ -6,6 +8,7 @@
 #include <pps-document-factory.h>
 #include <pps-document.h>
 #include <pps-init.h>
+#include <pps-render-context.h>
 #include <unistd.h>
 
 /* Forward declarations */
@@ -136,20 +139,73 @@ handle_get_annotations (PapersTestTest *interface,
 static gboolean
 handle_render_page (PapersTestTest *interface,
                     GDBusMethodInvocation *invocation,
-                    gint page_num)
+                    gint page_num,
+                    gint target_width,
+                    gint target_height)
 {
-	g_debug ("=== RENDER PAGE HANDLER (Generated) ===");
-
+	g_debug ("=== RENDER PAGE HANDLER (Shared Memory) ===");
 	g_debug ("  Page number: %d", page_num);
+	g_debug ("  Target size: %dx%d", target_width, target_height);
 	g_debug ("  Global document: %p", global_document);
 
 	if (!global_document) {
-		g_debug ("  No document loaded, returning test render result");
-		gchar *result = g_strdup_printf ("Page %d rendered (test mode using skeleton): 612x792 points",
-		                                 page_num);
-		papers_test_test_complete_render_page (interface, invocation, result);
-		g_debug ("  Returned test render result: %s", result);
-		g_free (result);
+		g_debug ("  No document loaded, creating test surface");
+
+		/* Create a test surface with a simple pattern */
+		cairo_surface_t *test_surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, target_width, target_height);
+		cairo_t *cr = cairo_create (test_surface);
+
+		/* Fill with gradient */
+		cairo_pattern_t *pattern = cairo_pattern_create_linear (0, 0, target_width, target_height);
+		cairo_pattern_add_color_stop_rgb (pattern, 0, 0.2, 0.4, 0.8);
+		cairo_pattern_add_color_stop_rgb (pattern, 1, 0.8, 0.4, 0.2);
+		cairo_set_source (cr, pattern);
+		cairo_paint (cr);
+		cairo_pattern_destroy (pattern);
+
+		/* Add some text */
+		cairo_set_source_rgb (cr, 1, 1, 1);
+		cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+		cairo_set_font_size (cr, 24);
+		gchar *text = g_strdup_printf ("Test Page %d\n%dx%d", page_num, target_width, target_height);
+		cairo_move_to (cr, 50, 50);
+		cairo_show_text (cr, text);
+		g_free (text);
+
+		cairo_destroy (cr);
+
+		/* Create shared memory from surface */
+		gint width, height, stride, format;
+		guint64 data_size;
+		gint memfd = create_shared_memory_from_surface (test_surface, &width, &height, &stride, &format, &data_size);
+
+		cairo_surface_destroy (test_surface);
+
+		if (memfd < 0) {
+			g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED, "Failed to create shared memory");
+			return TRUE;
+		}
+
+		/* Create UnixFDList and add our fd */
+		GUnixFDList *fd_list = g_unix_fd_list_new ();
+		GError *error = NULL;
+		gint fd_index = g_unix_fd_list_append (fd_list, memfd, &error);
+		close (memfd); /* Close our copy */
+
+		if (error) {
+			g_debug ("Failed to add fd to list: %s", error->message);
+			g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED, "Failed to add fd to list: %s", error->message);
+			g_error_free (error);
+			g_object_unref (fd_list);
+			return TRUE;
+		}
+
+		/* Complete the method call with fd list */
+		GVariant *result = g_variant_new ("(hiiiit)", fd_index, width, height, stride, format, data_size);
+		g_dbus_method_invocation_return_value_with_unix_fd_list (invocation, result, fd_list);
+		g_object_unref (fd_list);
+
+		g_debug ("  Returned test render result via shared memory");
 		return TRUE;
 	}
 
@@ -165,7 +221,7 @@ handle_render_page (PapersTestTest *interface,
 		return TRUE;
 	}
 
-	/* Get page information instead of actual rendering */
+	/* Get the page */
 	PpsPage *page = pps_document_get_page (global_document, page_num);
 	if (!page) {
 		g_debug ("  Failed to get page %d", page_num);
@@ -176,24 +232,87 @@ handle_render_page (PapersTestTest *interface,
 		return TRUE;
 	}
 
-	/* Get page size */
-	gdouble width, height;
-	pps_document_get_page_size (global_document, page_num, &width, &height);
+	/* Get natural page size */
+	gdouble page_width, page_height;
+	pps_document_get_page_size (global_document, page_num, &page_width, &page_height);
+	g_debug ("  Page %d natural size: %.2f x %.2f points", page_num, page_width, page_height);
 
-	g_debug ("  Page %d size: %.2f x %.2f", page_num, width, height);
+	/* Calculate scale to fit target size */
+	gdouble scale_x = (gdouble) target_width / page_width;
+	gdouble scale_y = (gdouble) target_height / page_height;
+	gdouble scale = MIN (scale_x, scale_y); /* Use smaller scale to maintain aspect ratio */
 
-	/* Create result with page information */
-	gchar *result = g_strdup_printf ("Page %d rendered with skeleton: %.2fx%.2f points",
-	                                 page_num, width, height);
+	g_debug ("  Calculated scale: %.4f (scale_x=%.4f, scale_y=%.4f)", scale, scale_x, scale_y);
 
-	g_debug ("  Returning result: %s", result);
+	/* Create render context */
+	PpsRenderContext *rc = pps_render_context_new (page, 0, scale, PPS_RENDER_ANNOTS_ALL);
+	if (!rc) {
+		g_debug ("  Failed to create render context");
+		g_object_unref (page);
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "Failed to create render context");
+		return TRUE;
+	}
 
-	papers_test_test_complete_render_page (interface, invocation, result);
+	/* Render the page */
+	g_debug ("  Rendering page using pps_document_render...");
+	cairo_surface_t *surface = pps_document_render (global_document, rc);
 
-	/* Cleanup */
-	g_free (result);
+	if (!surface) {
+		g_debug ("  Failed to render page %d", page_num);
+		g_object_unref (rc);
+		g_object_unref (page);
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "Failed to render page");
+		return TRUE;
+	}
+
+	/* Create shared memory from rendered surface */
+	gint width, height, stride, format;
+	guint64 data_size;
+	gint memfd = create_shared_memory_from_surface (surface, &width, &height, &stride, &format, &data_size);
+
+	cairo_surface_destroy (surface);
+	g_object_unref (rc);
 	g_object_unref (page);
 
+	if (memfd < 0) {
+		g_debug ("  Failed to create shared memory");
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "Failed to create shared memory");
+		return TRUE;
+	}
+
+	/* Create UnixFDList and add our fd */
+	GUnixFDList *fd_list = g_unix_fd_list_new ();
+	GError *error = NULL;
+	gint fd_index = g_unix_fd_list_append (fd_list, memfd, &error);
+	close (memfd); /* Close our copy, the fd_list now owns it */
+
+	if (error) {
+		g_debug ("  Failed to add fd to list: %s", error->message);
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "Failed to add fd to list: %s", error->message);
+		g_error_free (error);
+		g_object_unref (fd_list);
+		return TRUE;
+	}
+
+	/* Complete the method call with fd list */
+	GVariant *result = g_variant_new ("(hiiiit)", fd_index, width, height, stride, format, data_size);
+	g_dbus_method_invocation_return_value_with_unix_fd_list (invocation, result, fd_list);
+	g_object_unref (fd_list);
+
+	g_debug ("  Successfully returned rendered page via shared memory: %dx%d, stride=%d, format=%d, size=%lu",
+	         width, height, stride, format, data_size);
 	g_debug ("=== END RENDER PAGE HANDLER ===");
 	return TRUE;
 }
@@ -313,18 +432,19 @@ get_annotations_callback (GObject *source_object,
 		g_variant_unref (variant);
 	}
 
-	/* Now test RenderPage */
-	g_debug ("--- Testing RenderPage ---");
-	g_dbus_connection_call (
+	/* Now test RenderPage with shared memory */
+	g_debug ("--- Testing RenderPage (shared memory) ---");
+	g_dbus_connection_call_with_unix_fd_list (
 	    test_connection,
 	    g_dbus_connection_get_unique_name (test_connection),
 	    "/org/gnome/Papers/Test",
 	    "org.gnome.Papers.Test",
 	    "RenderPage",
-	    g_variant_new ("(i)", 0),
-	    G_VARIANT_TYPE ("(s)"),
+	    g_variant_new ("(iii)", 0, 800, 600), /* page_num, target_width, target_height */
+	    G_VARIANT_TYPE ("(hiiit)"),
 	    G_DBUS_CALL_FLAGS_NONE,
 	    5000,
+	    NULL, /* No input fd_list */
 	    NULL,
 	    (GAsyncReadyCallback) render_page_callback,
 	    user_data);
@@ -338,7 +458,8 @@ render_page_callback (GObject *source_object,
 {
 	GError *error = NULL;
 	GDBusConnection *connection = G_DBUS_CONNECTION (source_object);
-	GVariant *variant = g_dbus_connection_call_finish (connection, result, &error);
+	GUnixFDList *fd_list = NULL;
+	GVariant *variant = g_dbus_connection_call_with_unix_fd_list_finish (connection, &fd_list, result, &error);
 
 	if (error) {
 		g_debug ("RenderPage failed: %s", error->message);
@@ -347,10 +468,45 @@ render_page_callback (GObject *source_object,
 		g_error_free (error);
 	} else {
 		g_debug ("RenderPage succeeded!");
-		gchar *render_result;
-		g_variant_get (variant, "(s)", &render_result);
-		g_debug ("RenderPage result: %s", render_result);
-		g_free (render_result);
+		gint fd_index, width, height, stride, format;
+		guint64 data_size;
+		g_variant_get (variant, "(hiiit)", &fd_index, &width, &height, &stride, &format, &data_size);
+		g_debug ("RenderPage result: fd_index=%d, %dx%d, stride=%d, format=%d, size=%lu",
+		         fd_index, width, height, stride, format, data_size);
+
+		if (fd_list) {
+			g_debug ("Received FD list with %d file descriptors", g_unix_fd_list_get_length (fd_list));
+
+			/* Get the actual file descriptor */
+			GError *fd_error = NULL;
+			gint memfd = g_unix_fd_list_get (fd_list, fd_index, &fd_error);
+			if (fd_error) {
+				g_debug ("Failed to get file descriptor: %s", fd_error->message);
+				g_error_free (fd_error);
+			} else {
+				g_debug ("Successfully received memfd: %d", memfd);
+
+				/* Test reading the surface from shared memory */
+				cairo_surface_t *surface = read_surface_from_shared_memory (memfd, width, height, stride, format, data_size);
+				if (surface) {
+					g_debug ("Successfully created Cairo surface from shared memory!");
+					g_debug ("Surface size: %dx%d",
+					         cairo_image_surface_get_width (surface),
+					         cairo_image_surface_get_height (surface));
+					cairo_surface_destroy (surface);
+				} else {
+					g_debug ("Failed to create Cairo surface from shared memory");
+				}
+
+				/* Close the file descriptor */
+				close (memfd);
+			}
+
+			g_object_unref (fd_list);
+		} else {
+			g_debug ("No FD list received");
+		}
+
 		g_variant_unref (variant);
 	}
 

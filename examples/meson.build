@@ -16,11 +16,13 @@ papers_test_dbus_sources = gnome.gdbus_codegen('papers-test-dbus',
 
 dbus_test = executable('dbus-test',
   'dbus-test.c',
+  'shared-memory.c',
   papers_test_dbus_sources,
   dependencies: [
     gio_dep,
     glib_dep,
     libppsdocument_dep,
+    cairo_dep,
   ],
   c_args: cflags,
   include_directories: [

@@ -8,7 +8,14 @@
     </method>
     <method name="RenderPage">
       <arg type="i" name="page_num" direction="in"/>
-      <arg type="s" name="result" direction="out"/>
+      <arg type="i" name="target_width" direction="in"/>
+      <arg type="i" name="target_height" direction="in"/>
+      <arg type="h" name="memfd" direction="out"/>
+      <arg type="i" name="width" direction="out"/>
+      <arg type="i" name="height" direction="out"/>
+      <arg type="i" name="stride" direction="out"/>
+      <arg type="i" name="format" direction="out"/>
+      <arg type="t" name="data_size" direction="out"/>
     </method>
   </interface>
 </node>
