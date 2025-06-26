@@ -27,22 +27,7 @@ static PpsDocument *global_document = NULL;
 static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
 static PapersTestTest *skeleton = NULL;
-static gboolean daemon_mode = FALSE;
 static gchar *custom_dbus_path = NULL; /* For sidecar processes */
-
-typedef struct {
-	gchar *document_uri;
-	gchar *dbus_path;
-	pid_t sidecar_pid;
-	gboolean service_available;
-	GDBusProxy *proxy;
-	gint64 spawn_time;
-	guint watch_timeout_id;
-} DocumentProcessInfo;
-
-static GHashTable *document_processes = NULL;
-static GHashTable *uri_to_path = NULL;
-static gint doc_path_counter = 0;
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
@@ -337,9 +322,7 @@ load_document (int argc, char *argv[])
 		/* Find the document path, skipping flags */
 		char *document_arg = NULL;
 		for (int i = 1; i < argc; i++) {
-			if (g_strcmp0 (argv[i], "--daemon") == 0) {
-				continue; /* Skip daemon flag */
-			} else if (g_strcmp0 (argv[i], "--dbus-path") == 0) {
+			if (g_strcmp0 (argv[i], "--dbus-path") == 0) {
 				i++; /* Skip both --dbus-path and its value */
 				continue;
 			} else {
@@ -570,457 +553,6 @@ quit_main_loop_timeout (gpointer user_data)
 	return G_SOURCE_REMOVE;
 }
 
-/* Helper functions for DocumentProcessInfo management */
-static void
-free_document_process_info (gpointer data)
-{
-	DocumentProcessInfo *info = (DocumentProcessInfo *) data;
-	if (!info)
-		return;
-
-	g_free (info->document_uri);
-	g_free (info->dbus_path);
-
-	if (info->proxy)
-		g_object_unref (info->proxy);
-
-	if (info->watch_timeout_id > 0)
-		g_source_remove (info->watch_timeout_id);
-
-	g_free (info);
-}
-
-static gchar *
-generate_document_dbus_path (void)
-{
-	return g_strdup_printf ("/org/gnome/Papers/Doc%d", ++doc_path_counter);
-}
-
-static gboolean
-check_service_availability (gpointer user_data)
-{
-	DocumentProcessInfo *info = (DocumentProcessInfo *) user_data;
-	GError *error = NULL;
-
-	g_debug ("Checking service availability for path: %s", info->dbus_path);
-
-	/* Try to find which bus name exports this path by checking all names on the bus */
-	GVariant *result = g_dbus_connection_call_sync (
-	    test_connection,
-	    "org.freedesktop.DBus",
-	    "/org/freedesktop/DBus",
-	    "org.freedesktop.DBus",
-	    "ListNames",
-	    NULL,
-	    G_VARIANT_TYPE ("(as)"),
-	    G_DBUS_CALL_FLAGS_NONE,
-	    1000,
-	    NULL,
-	    &error);
-
-	if (!result || error) {
-		if (error) {
-			g_debug ("Failed to list D-Bus names: %s", error->message);
-			g_error_free (error);
-		}
-		return G_SOURCE_CONTINUE;
-	}
-
-	gchar **names;
-	g_variant_get (result, "(^as)", &names);
-
-	gchar *found_bus_name = NULL;
-
-	/* Check each bus name to see if it exports our desired object path */
-	for (int i = 0; names[i] != NULL; i++) {
-		const gchar *bus_name = names[i];
-
-		/* Skip the daemon itself and system names */
-		if (g_str_has_prefix (bus_name, ":") && g_strcmp0 (bus_name, g_dbus_connection_get_unique_name (test_connection)) != 0) {
-			/* Try to create a proxy to this bus name at our path */
-			GDBusProxy *test_proxy = g_dbus_proxy_new_sync (
-			    test_connection,
-			    G_DBUS_PROXY_FLAGS_NONE,
-			    NULL,
-			    bus_name,
-			    info->dbus_path,
-			    "org.gnome.Papers.Test",
-			    NULL,
-			    NULL);
-
-			if (test_proxy) {
-				found_bus_name = g_strdup (bus_name);
-				g_object_unref (test_proxy);
-				break;
-			}
-		}
-	}
-
-	g_strfreev (names);
-	g_variant_unref (result);
-
-	if (found_bus_name) {
-		g_debug ("Found service at bus name %s for path %s", found_bus_name, info->dbus_path);
-
-		/* Create the actual proxy for communication */
-		GDBusProxy *proxy = g_dbus_proxy_new_sync (
-		    test_connection,
-		    G_DBUS_PROXY_FLAGS_NONE,
-		    NULL,
-		    found_bus_name,
-		    info->dbus_path,
-		    "org.gnome.Papers.Test",
-		    NULL,
-		    &error);
-
-		if (proxy && !error) {
-			g_debug ("Service became available at %s (bus: %s)", info->dbus_path, found_bus_name);
-			info->proxy = proxy;
-			info->service_available = TRUE;
-			info->watch_timeout_id = 0; /* Clear timeout ID */
-
-			/* Test the service by calling a simple method */
-			g_dbus_proxy_call (proxy,
-			                   "RenderPage",
-			                   g_variant_new ("(i)", 999), /* Use 999 as a test page number */
-			                   G_DBUS_CALL_FLAGS_NONE,
-			                   1000, /* 1 second timeout */
-			                   NULL,
-			                   NULL,
-			                   NULL);
-			g_debug ("Sent test call to newly available service at %s", info->dbus_path);
-
-			g_free (found_bus_name);
-			return G_SOURCE_REMOVE; /* Stop polling */
-		} else {
-			if (error) {
-				g_debug ("Failed to create proxy for %s: %s", found_bus_name, error->message);
-				g_error_free (error);
-			}
-			g_free (found_bus_name);
-		}
-	} else {
-		g_debug ("No service found for path %s", info->dbus_path);
-
-		/* Check if we've been waiting too long (30 seconds timeout) */
-		gint64 current_time = g_get_monotonic_time ();
-		if (current_time - info->spawn_time > 30 * G_USEC_PER_SEC) {
-			g_debug ("Timeout waiting for service at %s", info->dbus_path);
-			info->watch_timeout_id = 0;
-			return G_SOURCE_REMOVE; /* Stop polling */
-		}
-
-		return G_SOURCE_CONTINUE; /* Keep polling */
-	}
-
-	/* Fallback - continue polling if we reach here */
-	return G_SOURCE_CONTINUE;
-}
-
-static void
-start_monitoring_service (DocumentProcessInfo *info)
-{
-	g_debug ("Starting to monitor service availability for %s", info->dbus_path);
-	info->watch_timeout_id = g_timeout_add (500, check_service_availability, info);
-}
-
-static void
-init_process_tracking (void)
-{
-	if (document_processes == NULL) {
-		g_debug ("Initializing process tracking hashmaps");
-		document_processes = g_hash_table_new_full (g_str_hash, g_str_equal,
-		                                            g_free, free_document_process_info);
-		uri_to_path = g_hash_table_new_full (g_str_hash, g_str_equal,
-		                                     g_free, g_free);
-	}
-}
-
-static void
-cleanup_process_tracking (void)
-{
-	if (document_processes) {
-		g_debug ("Cleaning up process tracking hashmaps");
-		g_hash_table_destroy (document_processes);
-		document_processes = NULL;
-	}
-
-	if (uri_to_path) {
-		g_hash_table_destroy (uri_to_path);
-		uri_to_path = NULL;
-	}
-}
-
-/* Function to print daemon status periodically for debugging */
-static gboolean
-print_daemon_status (gpointer user_data)
-{
-	if (!daemon_mode) {
-		return G_SOURCE_REMOVE;
-	}
-
-	guint num_processes = document_processes ? g_hash_table_size (document_processes) : 0;
-	guint num_available = 0;
-
-	if (document_processes) {
-		GHashTableIter iter;
-		gpointer key, value;
-		g_hash_table_iter_init (&iter, document_processes);
-
-		while (g_hash_table_iter_next (&iter, &key, &value)) {
-			DocumentProcessInfo *info = (DocumentProcessInfo *) value;
-			if (info->service_available) {
-				num_available++;
-			}
-		}
-	}
-
-	g_print ("DAEMON STATUS: %u processes tracked, %u services available, next path counter: %d\n",
-	         num_processes, num_available, doc_path_counter + 1);
-
-	/* Also print details of each tracked document */
-	if (document_processes && num_processes > 0) {
-		g_print ("TRACKED DOCUMENTS:\n");
-		GHashTableIter iter;
-		gpointer key, value;
-		g_hash_table_iter_init (&iter, document_processes);
-		gint i = 1;
-
-		while (g_hash_table_iter_next (&iter, &key, &value)) {
-			DocumentProcessInfo *info = (DocumentProcessInfo *) value;
-			g_print ("  %d. URI: %s\n", i, info->document_uri);
-			g_print ("     Path: %s, PID: %d, Available: %s\n",
-			         info->dbus_path, info->sidecar_pid,
-			         info->service_available ? "YES" : "NO");
-			i++;
-		}
-	}
-
-	return G_SOURCE_CONTINUE; /* Keep printing status */
-}
-
-/* Function to register a document process in daemon's tracking */
-static gboolean
-register_document_process (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid)
-{
-	g_debug ("Registering document process: URI=%s, Path=%s, PID=%d",
-	         document_uri, dbus_path, sidecar_pid);
-
-	if (!document_processes || !uri_to_path) {
-		g_debug ("ERROR: Process tracking not initialized");
-		return FALSE;
-	}
-
-	/* Check if we already have this path registered */
-	DocumentProcessInfo *existing_info = g_hash_table_lookup (document_processes, dbus_path);
-	if (existing_info) {
-		g_debug ("Updating existing process info for path %s", dbus_path);
-		existing_info->sidecar_pid = sidecar_pid;
-		existing_info->spawn_time = g_get_monotonic_time ();
-		/* Don't start monitoring again if already monitoring */
-		if (existing_info->watch_timeout_id == 0 && !existing_info->service_available) {
-			start_monitoring_service (existing_info);
-		}
-		return TRUE;
-	}
-
-	/* Create DocumentProcessInfo */
-	DocumentProcessInfo *info = g_new0 (DocumentProcessInfo, 1);
-	info->document_uri = g_strdup (document_uri);
-	info->dbus_path = g_strdup (dbus_path);
-	info->sidecar_pid = sidecar_pid;
-	info->service_available = FALSE;
-	info->spawn_time = g_get_monotonic_time ();
-	info->proxy = NULL;
-	info->watch_timeout_id = 0;
-
-	/* Store in hashmaps */
-	g_hash_table_insert (document_processes, g_strdup (dbus_path), info);
-	g_hash_table_insert (uri_to_path, g_strdup (document_uri), g_strdup (dbus_path));
-
-	/* Start monitoring for service availability if PID is set (process actually spawned) */
-	if (sidecar_pid > 0) {
-		start_monitoring_service (info);
-	}
-
-	g_debug ("Document process registered successfully");
-	return TRUE;
-}
-
-/* Daemon function to handle path assignment requests */
-static gboolean
-handle_path_assignment_requests (gpointer user_data)
-{
-	if (!daemon_mode) {
-		return G_SOURCE_REMOVE;
-	}
-
-	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
-	gchar *request_file = g_build_filename (runtime_dir, "papers-daemon-request", NULL);
-	gchar *response_file = g_build_filename (runtime_dir, "papers-daemon-response", NULL);
-
-	if (g_file_test (request_file, G_FILE_TEST_EXISTS)) {
-		gchar *request_content = NULL;
-		GError *error = NULL;
-
-		if (g_file_get_contents (request_file, &request_content, NULL, &error)) {
-			g_strstrip (request_content);
-
-			/* Parse request: URI|PID */
-			gchar **parts = g_strsplit (request_content, "|", 2);
-			if (g_strv_length (parts) == 2) {
-				const gchar *document_uri = parts[0];
-				pid_t requesting_pid = (pid_t) g_ascii_strtoll (parts[1], NULL, 10);
-
-				/* Generate new D-Bus path */
-				gchar *assigned_path = generate_document_dbus_path ();
-				g_debug ("Assigning path %s to URI %s (PID %d)", assigned_path, document_uri, requesting_pid);
-
-				/* Pre-register the process info with PID 0 (not yet spawned) */
-				register_document_process (document_uri, assigned_path, 0);
-
-				/* Write response */
-				if (!g_file_set_contents (response_file, assigned_path, -1, &error)) {
-					g_debug ("Failed to write daemon response: %s", error->message);
-					g_error_free (error);
-				}
-
-				g_free (assigned_path);
-			}
-
-			g_strfreev (parts);
-			g_free (request_content);
-		}
-
-		/* Clean up request file */
-		unlink (request_file);
-	}
-
-	g_free (runtime_dir);
-	g_free (request_file);
-	g_free (response_file);
-
-	return G_SOURCE_CONTINUE; /* Keep polling */
-}
-
-/* Daemon function to handle sidecar spawn notifications */
-static gboolean
-handle_sidecar_spawn_notifications (gpointer user_data)
-{
-	if (!daemon_mode) {
-		return G_SOURCE_REMOVE;
-	}
-
-	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
-	gchar *spawn_file = g_build_filename (runtime_dir, "papers-sidecar-spawn", NULL);
-
-	if (g_file_test (spawn_file, G_FILE_TEST_EXISTS)) {
-		gchar *spawn_content = NULL;
-		GError *error = NULL;
-
-		if (g_file_get_contents (spawn_file, &spawn_content, NULL, &error)) {
-			g_strstrip (spawn_content);
-
-			/* Parse notification: URI|DBUS_PATH|PID */
-			gchar **parts = g_strsplit (spawn_content, "|", 3);
-			if (g_strv_length (parts) == 3) {
-				const gchar *document_uri = parts[0];
-				const gchar *dbus_path = parts[1];
-				pid_t sidecar_pid = (pid_t) g_ascii_strtoll (parts[2], NULL, 10);
-
-				g_debug ("Received sidecar spawn notification: URI=%s, Path=%s, PID=%d",
-				         document_uri, dbus_path, sidecar_pid);
-
-				/* Update the existing process info with the actual PID */
-				DocumentProcessInfo *info = g_hash_table_lookup (document_processes, dbus_path);
-				if (info) {
-					info->sidecar_pid = sidecar_pid;
-					info->spawn_time = g_get_monotonic_time ();
-
-					/* Start monitoring if not already started */
-					if (info->watch_timeout_id == 0 && !info->service_available) {
-						start_monitoring_service (info);
-					}
-
-					g_debug ("Updated process info for %s with PID %d", dbus_path, sidecar_pid);
-				} else {
-					g_debug ("No existing process info found for %s, creating new entry", dbus_path);
-					register_document_process (document_uri, dbus_path, sidecar_pid);
-				}
-			}
-
-			g_strfreev (parts);
-			g_free (spawn_content);
-		}
-
-		/* Clean up spawn file */
-		unlink (spawn_file);
-	}
-
-	g_free (runtime_dir);
-	g_free (spawn_file);
-
-	return G_SOURCE_CONTINUE; /* Keep polling */
-}
-
-/* Function to manually test process registration - useful for testing */
-static gboolean
-test_register_dummy_process (gpointer user_data)
-{
-	if (!daemon_mode) {
-		g_debug ("Not in daemon mode, skipping dummy process registration");
-		return G_SOURCE_REMOVE;
-	}
-
-	/* Register a dummy process for testing */
-	const gchar *test_uri = "file:///tmp/test-document.pdf";
-	gchar *test_path = generate_document_dbus_path ();
-	pid_t test_pid = 12345; /* Dummy PID */
-
-	g_debug ("Testing process registration with dummy data");
-	if (register_document_process (test_uri, test_path, test_pid)) {
-		g_debug ("Successfully registered dummy process");
-	} else {
-		g_debug ("Failed to register dummy process");
-	}
-
-	g_free (test_path);
-	return G_SOURCE_REMOVE; /* Run only once */
-}
-
-/* Function to discover sidecar processes by checking D-Bus service registration */
-static gboolean
-discover_sidecar_processes (gpointer user_data)
-{
-	if (!daemon_mode) {
-		return G_SOURCE_REMOVE;
-	}
-
-	g_debug ("Scanning for new sidecar processes...");
-
-	if (!document_processes) {
-		return G_SOURCE_CONTINUE;
-	}
-
-	/* Check all registered processes to see if any have become available */
-	GHashTableIter iter;
-	gpointer key, value;
-	g_hash_table_iter_init (&iter, document_processes);
-
-	while (g_hash_table_iter_next (&iter, &key, &value)) {
-		DocumentProcessInfo *info = (DocumentProcessInfo *) value;
-
-		if (!info->service_available && info->watch_timeout_id == 0) {
-			/* This process hasn't been marked as available and isn't being watched */
-			g_debug ("Discovered potentially available service at %s, starting to monitor", info->dbus_path);
-			start_monitoring_service (info);
-		}
-	}
-
-	g_debug ("Discovery scan completed");
-	return G_SOURCE_CONTINUE; /* Keep scanning */
-}
-
 int
 main (int argc, char *argv[])
 {
@@ -1033,56 +565,26 @@ main (int argc, char *argv[])
 		g_debug ("  argv[%d]: %s", i, argv[i]);
 	}
 
-	/* Parse command line arguments - sidecar mode takes precedence over daemon mode */
+	/* Parse command line arguments - look for sidecar mode (--dbus-path) */
 	for (int i = 1; i < argc; i++) {
-		if (g_strcmp0 (argv[i], "--daemon") == 0) {
-			daemon_mode = TRUE;
-			g_debug ("Daemon mode enabled");
-		} else if (g_strcmp0 (argv[i], "--dbus-path") == 0 && i + 1 < argc) {
+		if (g_strcmp0 (argv[i], "--dbus-path") == 0 && i + 1 < argc) {
 			custom_dbus_path = g_strdup (argv[i + 1]);
 			g_debug ("Custom D-Bus path set to: %s", custom_dbus_path);
-			daemon_mode = FALSE; /* Sidecar mode overrides daemon mode */
-			g_debug ("Switching to sidecar mode due to --dbus-path");
 			i++; /* Skip the path argument */
 		}
-	}
-
-	/* Check for daemon mode */
-	if (daemon_mode) {
-		g_debug ("Running in daemon mode");
-
-		/* Initialize process tracking for daemon mode */
-		init_process_tracking ();
-
-		/* Become a daemon process
-		 * When G_MESSAGES_DEBUG is set, keep file descriptors open for debugging
-		 * This prevents "Connection reset by peer" errors when debugging
-		 */
-		const char *debug_env = g_getenv ("G_MESSAGES_DEBUG");
-		gboolean keep_fds_open = (debug_env != NULL);
-
-		if (daemon (1, keep_fds_open ? 1 : 0) != 0) {
-			g_debug ("ERROR: Failed to daemonize");
-			return 1;
-		}
-		g_debug ("Successfully daemonized (keep_fds_open=%s)", keep_fds_open ? "true" : "false");
 	}
 
 	/* Initialize */
 	loop = g_main_loop_new (NULL, FALSE);
 	g_debug ("Main loop created: %p", loop);
 
-	/* Load the document (skip in daemon mode) */
-	if (!daemon_mode) {
-		g_debug ("Loading document...");
-		if (!load_document (argc, argv)) {
-			g_debug ("ERROR: Failed to load document");
-			return 1;
-		}
-		g_debug ("Document loading completed");
-	} else {
-		g_debug ("Skipping document loading in daemon mode");
+	/* Load the document */
+	g_debug ("Loading document...");
+	if (!load_document (argc, argv)) {
+		g_debug ("ERROR: Failed to load document");
+		return 1;
 	}
+	g_debug ("Document loading completed");
 
 	/* Get session bus */
 	g_debug ("Getting session bus...");
@@ -1097,22 +599,18 @@ main (int argc, char *argv[])
 	         g_dbus_connection_get_unique_name (connection));
 
 	/* Print D-Bus connection info for easy testing */
-	if (daemon_mode || custom_dbus_path) {
+	if (custom_dbus_path) {
 		const gchar *bus_name = g_dbus_connection_get_unique_name (connection);
-		const gchar *object_path = custom_dbus_path ? custom_dbus_path : "/org/gnome/Papers/Test";
+		const gchar *object_path = custom_dbus_path;
 
-		if (daemon_mode) {
-			g_print ("=== DAEMON INFO ===\n");
-			g_print ("Mode: Daemon (no D-Bus interface exposed)\n");
-			g_print ("Function: Manages sidecar processes and D-Bus path assignment\n");
-		} else {
-			g_print ("=== SIDECAR D-BUS INFO ===\n");
-			g_print ("Bus name: %s\n", bus_name);
-			g_print ("Object path: %s\n", object_path);
-			g_print ("Interface: org.gnome.Papers.Test\n");
-			g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.Test.GetAnnotations 0\n", bus_name, object_path);
-			g_print ("Test render: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.Test.RenderPage 0\n", bus_name, object_path);
-		}
+		g_print ("=== SIDECAR D-BUS INFO ===\n");
+		g_print ("Bus name: %s\n", bus_name);
+		g_print ("Object path: %s\n", object_path);
+		g_print ("Interface: org.gnome.Papers.Test\n");
+		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.Test.GetAnnotations 0\n", bus_name, object_path);
+	}
+
+	if (custom_dbus_path) {
 		g_print ("========================\n");
 	}
 
@@ -1120,68 +618,43 @@ main (int argc, char *argv[])
 	test_connection = g_object_ref (connection);
 	g_debug ("Test connection stored: %p", test_connection);
 
-	/* In daemon mode, don't create D-Bus skeleton - daemon only manages sidecars */
-	if (!daemon_mode) {
-		/* Create skeleton and connect signal handlers */
-		g_debug ("Creating D-Bus skeleton...");
-		skeleton = papers_test_test_skeleton_new ();
+	/* Create skeleton and connect signal handlers */
+	g_debug ("Creating D-Bus skeleton...");
+	skeleton = papers_test_test_skeleton_new ();
 
-		/* Normal mode handlers */
-		g_signal_connect (skeleton, "handle-get-annotations",
-		                  G_CALLBACK (handle_get_annotations), NULL);
-		g_signal_connect (skeleton, "handle-render-page",
-		                  G_CALLBACK (handle_render_page), NULL);
+	/* Connect D-Bus method handlers */
+	g_signal_connect (skeleton, "handle-get-annotations",
+	                  G_CALLBACK (handle_get_annotations), NULL);
+	g_signal_connect (skeleton, "handle-render-page",
+	                  G_CALLBACK (handle_render_page), NULL);
 
-		/* Export the interface */
-		const gchar *export_path = custom_dbus_path ? custom_dbus_path : "/org/gnome/Papers/Test";
-		g_debug ("Exporting D-Bus interface on path: %s", export_path);
+	/* Export the interface */
+	const gchar *export_path = custom_dbus_path ? custom_dbus_path : "/org/gnome/Papers/Test";
+	g_debug ("Exporting D-Bus interface on path: %s", export_path);
 
-		if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
-		                                       connection,
-		                                       export_path,
-		                                       &error)) {
-			g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
-			g_error_free (error);
-			return 1;
-		}
-
-		g_debug ("Interface exported successfully on %s", export_path);
-	} else {
-		g_debug ("Daemon mode: Not creating D-Bus skeleton - daemon only manages sidecars");
+	if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
+	                                       connection,
+	                                       export_path,
+	                                       &error)) {
+		g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
+		g_error_free (error);
+		return 1;
 	}
 
-	/* Schedule D-Bus tests to run after main loop starts (only in non-daemon mode) */
-	if (!daemon_mode && !custom_dbus_path) {
+	g_debug ("Interface exported successfully on %s", export_path);
+
+	/* Schedule D-Bus tests to run after main loop starts (only in normal mode) */
+	if (!custom_dbus_path) {
 		g_debug ("Scheduling D-Bus method tests...");
 		g_timeout_add (1000, (GSourceFunc) test_dbus_calls_timeout, loop);
-	} else if (daemon_mode) {
-		g_debug ("Running in daemon mode - no self-tests scheduled");
-		g_debug ("Daemon will track document processes and manage D-Bus paths");
-
-		/* Test process registration with dummy data */
-		g_timeout_add (2000, test_register_dummy_process, NULL);
-
-		/* Start periodic discovery of sidecar processes */
-		g_timeout_add (5000, discover_sidecar_processes, NULL);
-
-		/* Start handling path assignment requests from other processes */
-		g_timeout_add (200, handle_path_assignment_requests, NULL); /* Check every 200ms */
-
-		/* Start handling sidecar spawn notifications */
-		g_timeout_add (300, handle_sidecar_spawn_notifications, NULL); /* Check every 300ms */
-
-		/* Print daemon status periodically for debugging (every 10 seconds) */
-		g_timeout_add (10000, print_daemon_status, NULL);
-	} else if (custom_dbus_path) {
+	} else {
 		g_debug ("Running as sidecar process on path: %s", custom_dbus_path);
 		g_debug ("Sidecar will handle document operations and wait for requests");
 	}
 
 	/* Run main loop to handle D-Bus registration and method calls */
 	g_debug ("Starting main loop...");
-	if (daemon_mode) {
-		g_debug ("Running in daemon mode - will run indefinitely");
-	} else if (custom_dbus_path) {
+	if (custom_dbus_path) {
 		g_debug ("Running as sidecar process - will run indefinitely");
 	} else {
 		g_debug ("Running in test mode - will exit after tests complete");
@@ -1192,7 +665,6 @@ main (int argc, char *argv[])
 
 	/* Cleanup */
 	g_debug ("Cleaning up...");
-	cleanup_process_tracking ();
 	if (skeleton)
 		g_object_unref (skeleton);
 	g_object_unref (connection);

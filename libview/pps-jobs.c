@@ -43,6 +43,43 @@
 #endif
 #define G_LOG_DOMAIN "PpsJobs"
 
+/* Process tracking structures for sidecar management */
+typedef struct {
+	gchar *document_uri;
+	gchar *dbus_path;
+	pid_t sidecar_pid;
+} DocumentProcessInfo;
+
+/* Global variables for process tracking */
+static GHashTable *document_processes = NULL;
+static GHashTable *uri_to_path = NULL;
+
+/* Simple function to print all registered documents when a new one is added */
+static void
+print_registered_documents (void)
+{
+	if (!document_processes || g_hash_table_size (document_processes) == 0) {
+		g_print ("No documents currently registered.\n");
+		return;
+	}
+
+	g_print ("Registered documents (%d):\n", g_hash_table_size (document_processes));
+
+	GHashTableIter iter;
+	gpointer key, value;
+	int count = 1;
+
+	g_hash_table_iter_init (&iter, document_processes);
+	while (g_hash_table_iter_next (&iter, &key, &value)) {
+		const gchar *dbus_path = (const gchar *) key;
+		DocumentProcessInfo *info = (DocumentProcessInfo *) value;
+
+		gchar *basename = g_path_get_basename (info->document_uri);
+		g_print ("  %d. %s -> %s (PID: %d)\n", count++, basename, dbus_path, info->sidecar_pid);
+		g_free (basename);
+	}
+}
+
 enum {
 	FIND_UPDATED,
 	FIND_LAST_SIGNAL
@@ -815,9 +852,79 @@ pps_dupfd (int fd,
 	return new_fd;
 }
 
-/* Forward declaration */
-static gchar *request_dbus_path_from_daemon (const gchar *document_uri);
-static void notify_daemon_of_sidecar_spawn (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid);
+/* Process tracking functions for sidecar management */
+static void
+free_document_process_info (gpointer data)
+{
+	DocumentProcessInfo *info = (DocumentProcessInfo *) data;
+
+	g_free (info->document_uri);
+	g_free (info->dbus_path);
+	g_free (info);
+}
+
+static void
+init_process_tracking (void)
+{
+	if (document_processes == NULL) {
+		g_debug ("Initializing process tracking hashmaps");
+		document_processes = g_hash_table_new_full (g_str_hash, g_str_equal,
+		                                            g_free, free_document_process_info);
+		uri_to_path = g_hash_table_new_full (g_str_hash, g_str_equal,
+		                                     g_free, g_free);
+	}
+}
+
+static gboolean
+register_document_process (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid)
+{
+	g_debug ("Registering document process: URI=%s, Path=%s, PID=%d",
+	         document_uri, dbus_path, sidecar_pid);
+
+	/* Initialize process tracking if not already done */
+	init_process_tracking ();
+
+	/* Check if we already have this path registered */
+	DocumentProcessInfo *existing_info = g_hash_table_lookup (document_processes, dbus_path);
+	if (existing_info) {
+		g_debug ("Updating existing process info for path %s", dbus_path);
+		existing_info->sidecar_pid = sidecar_pid;
+		return TRUE;
+	}
+
+	/* Create DocumentProcessInfo */
+	DocumentProcessInfo *info = g_new0 (DocumentProcessInfo, 1);
+	info->document_uri = g_strdup (document_uri);
+	info->dbus_path = g_strdup (dbus_path);
+	info->sidecar_pid = sidecar_pid;
+
+	/* Store in hashmaps */
+	g_hash_table_insert (document_processes, g_strdup (dbus_path), info);
+	g_hash_table_insert (uri_to_path, g_strdup (document_uri), g_strdup (dbus_path));
+
+	g_debug ("Document process registered successfully");
+
+	/* Print all registered documents when a new one is added */
+	print_registered_documents ();
+
+	return TRUE;
+}
+
+/* Generate unique D-Bus path for document using PID and timestamp */
+static gchar *
+generate_dbus_path_for_document (void)
+{
+	pid_t pid = getpid ();
+	gint64 timestamp = g_get_monotonic_time ();
+
+	/* Combine PID and timestamp into a single unique number */
+	guint64 unique_id = ((guint64) pid << 32) | (timestamp & 0xFFFFFFFF);
+	gchar *path = g_strdup_printf ("/org/gnome/Papers/Doc%lu", unique_id);
+
+	g_debug ("Generated D-Bus path: %s (PID=%d, time=%ld)", path, pid, timestamp);
+
+	return path;
+}
 
 /* Test function to spawn sidecar process with bubblewrap for document loading */
 static void
@@ -845,29 +952,9 @@ _pps_spawn_sidecar_process (const char *document_uri)
 		return;
 	}
 
-	/* Request D-Bus path assignment from daemon */
-	dbus_path = request_dbus_path_from_daemon (document_uri);
-	if (!dbus_path) {
-		g_debug ("Failed to get D-Bus path assignment, aborting sidecar spawn");
-		g_free (document_path);
-		return;
-	}
-	g_debug ("Using daemon-assigned D-Bus path: %s", dbus_path);
-
-	/* Convert URI to local path if it's a file:// URI */
-	if (g_str_has_prefix (document_uri, "file://")) {
-		GFile *file = g_file_new_for_uri (document_uri);
-		document_path = g_file_get_path (file);
-		g_object_unref (file);
-
-		if (!document_path) {
-			g_debug ("Could not convert URI to local path, skipping sidecar spawn");
-			return;
-		}
-	} else {
-		g_debug ("URI is not a local file, skipping sidecar spawn");
-		return;
-	}
+	/* Generate simple D-Bus path */
+	dbus_path = generate_dbus_path_for_document ();
+	g_debug ("Generated D-Bus path: %s", dbus_path);
 
 	/* Try to find the dbus-test executable in various locations */
 	const char *search_paths[] = {
@@ -936,108 +1023,27 @@ _pps_spawn_sidecar_process (const char *document_uri)
 
 		/* Running without sandboxing due to Flatpak permissions */
 		g_debug ("Running sidecar process with D-Bus path: %s for document: %s", dbus_path, document_path);
-		execlp (dbus_test_path, "dbus-test", "--daemon", "--dbus-path", dbus_path, document_path, NULL);
+		/* Run dbus-test in sidecar mode with specified D-Bus path */
+		execlp (dbus_test_path, "dbus-test", "--dbus-path", dbus_path, document_path, NULL);
 
 		/* If we get here, both failed */
 		g_debug ("ERROR: Failed to exec sidecar process");
 		_exit (1);
 	} else if (pid > 0) {
-		/* Parent process */
+		/* Parent process - register the spawned sidecar process */
 		g_debug ("Spawned sidecar process with PID: %d for document: %s", pid, document_path);
-		g_debug ("Sidecar assigned D-Bus path: %s", dbus_path);
+		g_debug ("Sidecar using D-Bus path: %s", dbus_path);
 
-		/* Notify daemon about new sidecar process */
-		notify_daemon_of_sidecar_spawn (document_uri, dbus_path, pid);
+		/* Register the process for tracking and monitoring */
+		register_document_process (document_uri, dbus_path, pid);
 
-		/* Don't wait for child - let it run as daemon */
+		/* Don't wait for child - let it run as sidecar */
 	} else {
 		g_debug ("ERROR: Failed to fork for sidecar process");
 	}
 
 	g_free (document_path);
 	g_free (dbus_path);
-}
-
-/* Function to request D-Bus path from daemon and spawn sidecar */
-static gchar *
-request_dbus_path_from_daemon (const gchar *document_uri)
-{
-	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
-	gchar *request_file = g_build_filename (runtime_dir, "papers-daemon-request", NULL);
-	gchar *response_file = g_build_filename (runtime_dir, "papers-daemon-response", NULL);
-	gchar *assigned_path = NULL;
-	GError *error = NULL;
-
-	g_debug ("Requesting D-Bus path assignment from daemon for URI: %s", document_uri);
-
-	/* Write request to file with format: URI|PID */
-	gchar *request_content = g_strdup_printf ("%s|%d\n", document_uri, getpid ());
-	if (!g_file_set_contents (request_file, request_content, -1, &error)) {
-		g_debug ("Failed to write daemon request: %s", error->message);
-		g_error_free (error);
-		goto cleanup;
-	}
-
-	/* Wait for daemon response (up to 5 seconds) */
-	for (int i = 0; i < 50; i++) {
-		if (g_file_test (response_file, G_FILE_TEST_EXISTS)) {
-			gchar *response_content = NULL;
-			if (g_file_get_contents (response_file, &response_content, NULL, &error)) {
-				g_strstrip (response_content);
-				if (g_str_has_prefix (response_content, "/org/gnome/Papers/Doc")) {
-					assigned_path = g_strdup (response_content);
-					g_debug ("Daemon assigned D-Bus path: %s", assigned_path);
-				}
-				g_free (response_content);
-			}
-
-			/* Clean up response file */
-			unlink (response_file);
-			break;
-		}
-		g_usleep (100000); /* 100ms */
-	}
-
-	if (!assigned_path) {
-		g_debug ("Daemon did not respond with path assignment, using fallback");
-		assigned_path = g_strdup_printf ("/org/gnome/Papers/Doc%d", g_random_int_range (1000, 9999));
-	}
-
-	/* Clean up request file */
-	unlink (request_file);
-
-cleanup:
-	g_free (runtime_dir);
-	g_free (request_file);
-	g_free (response_file);
-	g_free (request_content);
-
-	return assigned_path;
-}
-
-/* Function to notify daemon that sidecar process was spawned */
-static void
-notify_daemon_of_sidecar_spawn (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid)
-{
-	gchar *runtime_dir = g_strdup (g_get_user_runtime_dir ());
-	gchar *spawn_file = g_build_filename (runtime_dir, "papers-sidecar-spawn", NULL);
-	GError *error = NULL;
-
-	g_debug ("Notifying daemon of sidecar spawn: URI=%s, Path=%s, PID=%d",
-	         document_uri, dbus_path, sidecar_pid);
-
-	/* Write spawn notification with format: URI|DBUS_PATH|PID */
-	gchar *spawn_content = g_strdup_printf ("%s|%s|%d\n", document_uri, dbus_path, sidecar_pid);
-	if (!g_file_set_contents (spawn_file, spawn_content, -1, &error)) {
-		g_debug ("Failed to write sidecar spawn notification: %s", error->message);
-		g_error_free (error);
-	} else {
-		g_debug ("Wrote sidecar spawn notification to %s", spawn_file);
-	}
-
-	g_free (runtime_dir);
-	g_free (spawn_file);
-	g_free (spawn_content);
 }
 
 static void
