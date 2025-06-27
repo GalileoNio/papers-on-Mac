@@ -925,7 +925,7 @@ static void
 _pps_spawn_sidecar_process (const char *document_uri)
 {
 	pid_t pid;
-	const char *dbus_test_path = NULL;
+	const char *document_process_path = NULL;
 	char *document_path = NULL;
 	gchar *dbus_path = NULL;
 
@@ -951,40 +951,40 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	dbus_path = generate_dbus_path_for_document (document_process_id);
 	g_debug ("Generated D-Bus path: %s", dbus_path);
 
-	/* Try to find the dbus-test executable in various locations */
+	/* Try to find the document-process executable in various locations */
 	const char *search_paths[] = {
-		"./examples/dbus-test",          /* Build directory */
-		"../examples/dbus-test",         /* Parent build directory */
-		"../../examples/dbus-test",      /* Grandparent build directory */
-		"/app/bin/dbus-test",            /* Flatpak application directory */
-		"/usr/bin/dbus-test",            /* System directory */
-		"/usr/local/bin/dbus-test",      /* Local installation */
-		"/usr/libexec/papers/dbus-test", /* Legacy location */
+		"./examples/document-process",          /* Build directory */
+		"../examples/document-process",         /* Parent build directory */
+		"../../examples/document-process",      /* Grandparent build directory */
+		"/app/bin/document-process",            /* Flatpak application directory */
+		"/usr/bin/document-process",            /* System directory */
+		"/usr/local/bin/document-process",      /* Local installation */
+		"/usr/libexec/papers/document-process", /* Installation location */
 		NULL
 	};
 
 	for (int i = 0; search_paths[i] != NULL; i++) {
 		if (g_file_test (search_paths[i], G_FILE_TEST_IS_EXECUTABLE)) {
-			dbus_test_path = search_paths[i];
+			document_process_path = search_paths[i];
 			break;
 		}
 	}
 
-	if (!dbus_test_path) {
-		g_debug ("Could not find dbus-test executable in any of the search paths, skipping sidecar spawn");
+	if (!document_process_path) {
+		g_debug ("Could not find document-process executable in any of the search paths, skipping sidecar spawn");
 		g_free (document_path);
 		g_free (dbus_path);
 		return;
 	}
 
-	g_debug ("Found dbus-test at: %s", dbus_test_path);
+	g_debug ("Found document-process at: %s", document_process_path);
 	g_debug ("Document path: %s", document_path);
 	g_debug ("Will spawn sidecar with D-Bus path: %s", dbus_path);
 
 	/* Prepare arguments for spawning the sidecar process */
 	gchar *process_id_str = g_strdup_printf ("%u", document_process_id);
 	gchar *argv[] = {
-		(gchar *) dbus_test_path,
+		(gchar *) document_process_path,
 		process_id_str, /* Pass process ID as first argument */
 		document_path,  /* Document path as second argument */
 		NULL
