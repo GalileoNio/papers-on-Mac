@@ -53,6 +53,7 @@ typedef struct {
 /* Global variables for process tracking */
 static GHashTable *document_processes = NULL;
 static GHashTable *uri_to_path = NULL;
+static guint document_process_id = 0;
 
 /* Simple function to print all registered documents when a new one is added */
 static void
@@ -910,19 +911,12 @@ register_document_process (const gchar *document_uri, const gchar *dbus_path, pi
 	return TRUE;
 }
 
-/* Generate unique D-Bus path for document using PID and timestamp */
+/* Generate unique D-Bus path for document using static counter */
 static gchar *
-generate_dbus_path_for_document (void)
+generate_dbus_path_for_document (guint process_id)
 {
-	pid_t pid = getpid ();
-	gint64 timestamp = g_get_monotonic_time ();
-
-	/* Combine PID and timestamp into a single unique number */
-	guint64 unique_id = ((guint64) pid << 32) | (timestamp & 0xFFFFFFFF);
-	gchar *path = g_strdup_printf ("/org/gnome/Papers/Doc%lu", unique_id);
-
-	g_debug ("Generated D-Bus path: %s (PID=%d, time=%ld)", path, pid, timestamp);
-
+	gchar *path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
+	g_debug ("Generated D-Bus path: %s (process_id=%u)", path, process_id);
 	return path;
 }
 
@@ -952,8 +946,9 @@ _pps_spawn_sidecar_process (const char *document_uri)
 		return;
 	}
 
-	/* Generate simple D-Bus path */
-	dbus_path = generate_dbus_path_for_document ();
+	/* Increment the static counter and generate D-Bus path */
+	document_process_id++;
+	dbus_path = generate_dbus_path_for_document (document_process_id);
 	g_debug ("Generated D-Bus path: %s", dbus_path);
 
 	/* Try to find the dbus-test executable in various locations */
@@ -986,61 +981,40 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	g_debug ("Document path: %s", document_path);
 	g_debug ("Will spawn sidecar with D-Bus path: %s", dbus_path);
 
-	pid = fork ();
-	if (pid == 0) {
-		/* Child process - exec sidecar with bubblewrap */
-		/* Commenting out bwrap due to Flatpak permission issues */
-		// char *document_dir = g_path_get_dirname (document_path);
-		// const char *runtime_dir = g_get_user_runtime_dir ();
+	/* Prepare arguments for spawning the sidecar process */
+	gchar *process_id_str = g_strdup_printf ("%u", document_process_id);
+	gchar *argv[] = {
+		(gchar *) dbus_test_path,
+		process_id_str, /* Pass process ID as first argument */
+		document_path,  /* Document path as second argument */
+		NULL
+	};
 
-		// char *bwrap_args[] = {
-		// 	"bwrap",
-		// 	"--dev-bind", "/dev", "/dev",
-		// 	"--proc", "/proc",
-		// 	"--tmpfs", "/tmp",
-		// 	"--ro-bind", "/usr", "/usr",
-		// 	"--ro-bind", "/lib", "/lib",
-		// 	"--ro-bind", "/lib64", "/lib64",
-		// 	"--ro-bind", "/bin", "/bin",
-		// 	"--ro-bind", "/sbin", "/sbin",
-		// 	"--bind", "/run/user", "/run/user",      /* For D-Bus session */
-		// 	"--ro-bind", document_dir, document_dir, /* Bind document directory */
-		// 	"--setenv", "XDG_RUNTIME_DIR", (char *) runtime_dir,
-		// 	"--unshare-all",
-		// 	"--share-net",
-		// 	"--die-with-parent",
-		// 	(char *) dbus_test_path,
-		// 	"--daemon",
-		// 	document_path,
-		// 	NULL
-		// };
+	GError *spawn_error = NULL;
+	gboolean spawn_success = g_spawn_async (
+	    NULL,                      /* working_directory */
+	    argv,                      /* argv */
+	    NULL,                      /* envp */
+	    G_SPAWN_DO_NOT_REAP_CHILD, /* flags */
+	    NULL,                      /* child_setup */
+	    NULL,                      /* user_data */
+	    &pid,                      /* child_pid */
+	    &spawn_error               /* error */
+	);
 
-		// g_debug ("Executing: bwrap with dbus-test --daemon %s", document_path);
-		// execvp ("bwrap", bwrap_args);
-
-		// /* If bwrap fails, try running without sandboxing */
-		// g_debug ("bwrap failed, trying without sandboxing");
-
-		/* Running without sandboxing due to Flatpak permissions */
-		g_debug ("Running sidecar process with D-Bus path: %s for document: %s", dbus_path, document_path);
-		/* Run dbus-test in sidecar mode with specified D-Bus path */
-		execlp (dbus_test_path, "dbus-test", "--dbus-path", dbus_path, document_path, NULL);
-
-		/* If we get here, both failed */
-		g_debug ("ERROR: Failed to exec sidecar process");
-		_exit (1);
-	} else if (pid > 0) {
-		/* Parent process - register the spawned sidecar process */
+	if (spawn_success) {
+		/* Successfully spawned sidecar process */
 		g_debug ("Spawned sidecar process with PID: %d for document: %s", pid, document_path);
 		g_debug ("Sidecar using D-Bus path: %s", dbus_path);
 
 		/* Register the process for tracking and monitoring */
 		register_document_process (document_uri, dbus_path, pid);
-
-		/* Don't wait for child - let it run as sidecar */
 	} else {
-		g_debug ("ERROR: Failed to fork for sidecar process");
+		g_debug ("ERROR: Failed to spawn sidecar process: %s", spawn_error->message);
+		g_error_free (spawn_error);
 	}
+
+	g_free (process_id_str);
 
 	g_free (document_path);
 	g_free (dbus_path);

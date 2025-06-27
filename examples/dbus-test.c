@@ -319,17 +319,29 @@ load_document (int argc, char *argv[])
 	g_debug ("Papers document library initialized successfully");
 
 	if (argc > 1) {
-		/* Find the document path, skipping flags */
+		/* Find the document path, considering new format: dbus-test <process_id> <document_path> */
 		char *document_arg = NULL;
-		for (int i = 1; i < argc; i++) {
-			if (g_strcmp0 (argv[i], "--dbus-path") == 0) {
-				i++; /* Skip both --dbus-path and its value */
-				continue;
+		if (argc >= 3) {
+			/* New format: process_id is first arg, document is second */
+			guint process_id = g_ascii_strtoull (argv[1], NULL, 10);
+			if (process_id > 0) {
+				document_arg = argv[2];
 			} else {
-				/* This should be the document path */
-				document_arg = argv[i];
-				break;
+				/* Fallback: check for old --dbus-path format */
+				for (int i = 1; i < argc; i++) {
+					if (g_strcmp0 (argv[i], "--dbus-path") == 0) {
+						i++; /* Skip both --dbus-path and its value */
+						continue;
+					} else {
+						/* This should be the document path */
+						document_arg = argv[i];
+						break;
+					}
+				}
 			}
+		} else {
+			/* Single argument - should be document path */
+			document_arg = argv[1];
 		}
 
 		if (document_arg) {
@@ -565,12 +577,27 @@ main (int argc, char *argv[])
 		g_debug ("  argv[%d]: %s", i, argv[i]);
 	}
 
-	/* Parse command line arguments - look for sidecar mode (--dbus-path) */
-	for (int i = 1; i < argc; i++) {
-		if (g_strcmp0 (argv[i], "--dbus-path") == 0 && i + 1 < argc) {
-			custom_dbus_path = g_strdup (argv[i + 1]);
-			g_debug ("Custom D-Bus path set to: %s", custom_dbus_path);
-			i++; /* Skip the path argument */
+	/* Parse command line arguments for sidecar mode */
+	/* Expected format: dbus-test <process_id> <document_path> */
+	if (argc >= 3) {
+		/* Parse process ID from first argument */
+		guint process_id = g_ascii_strtoull (argv[1], NULL, 10);
+		if (process_id > 0) {
+			/* Generate D-Bus path from process ID */
+			custom_dbus_path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
+			g_debug ("Running as sidecar with process ID %u", process_id);
+			g_debug ("Generated D-Bus path: %s", custom_dbus_path);
+		} else {
+			g_debug ("Invalid process ID: %s", argv[1]);
+		}
+	} else {
+		/* Parse command line arguments - look for sidecar mode (--dbus-path) */
+		for (int i = 1; i < argc; i++) {
+			if (g_strcmp0 (argv[i], "--dbus-path") == 0 && i + 1 < argc) {
+				custom_dbus_path = g_strdup (argv[i + 1]);
+				g_debug ("Custom D-Bus path set to: %s", custom_dbus_path);
+				i++; /* Skip the path argument */
+			}
 		}
 	}
 
