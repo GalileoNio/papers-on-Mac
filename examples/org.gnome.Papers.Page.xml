@@ -1,0 +1,16 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.gnome.Papers.Page">
+    <method name="Render">
+      <arg type="i" name="target_width" direction="in"/>
+      <arg type="i" name="target_height" direction="in"/>
+      <arg type="h" name="memfd" direction="out"/>
+      <arg type="i" name="width" direction="out"/>
+      <arg type="i" name="height" direction="out"/>
+      <arg type="i" name="stride" direction="out"/>
+      <arg type="i" name="format" direction="out"/>
+      <arg type="t" name="data_size" direction="out"/>
+    </method>
+  </interface>
+</node>

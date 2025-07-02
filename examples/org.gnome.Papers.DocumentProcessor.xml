@@ -2,20 +2,16 @@
  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
 <node>
   <interface name="org.gnome.Papers.DocumentProcessor">
+    <method name="GetPage">
+      <arg type="i" name="page_num" direction="in"/>
+      <arg type="o" name="page_path" direction="out"/>
+    </method>
+    <method name="GetNPages">
+      <arg type="i" name="n_pages" direction="out"/>
+    </method>
     <method name="GetAnnotations">
       <arg type="i" name="page_num" direction="in"/>
       <arg type="as" name="annotations" direction="out"/>
-    </method>
-    <method name="RenderPage">
-      <arg type="i" name="page_num" direction="in"/>
-      <arg type="i" name="target_width" direction="in"/>
-      <arg type="i" name="target_height" direction="in"/>
-      <arg type="h" name="memfd" direction="out"/>
-      <arg type="i" name="width" direction="out"/>
-      <arg type="i" name="height" direction="out"/>
-      <arg type="i" name="stride" direction="out"/>
-      <arg type="i" name="format" direction="out"/>
-      <arg type="t" name="data_size" direction="out"/>
     </method>
   </interface>
 </node>

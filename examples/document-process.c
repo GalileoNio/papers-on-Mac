@@ -1,4 +1,5 @@
 #include "papers-document-processor-dbus.h"
+#include "papers-page-dbus.h"
 #include "process-utils.h"
 #include "shared-memory.h"
 #include <cairo.h>
@@ -15,11 +16,27 @@
 /* Forward declarations */
 static gboolean load_document (int argc, char *argv[]);
 
+/* Forward declarations for new page handlers */
+static gboolean handle_page_render (PapersPagePage *interface,
+                                    GDBusMethodInvocation *invocation,
+                                    gint target_width,
+                                    gint target_height,
+                                    gpointer user_data);
+
+/* Forward declarations for page management functions */
+static gchar *create_page_path (gint page_num);
+static PapersPagePage *create_page_skeleton (gint page_num);
+static void initialize_page_objects (GDBusConnection *connection);
+
 /* Global variables */
 static PpsDocument *global_document = NULL;
 static GMainLoop *loop = NULL;
 static PapersDocumentProcessorDocumentProcessor *skeleton = NULL;
 static gchar *custom_dbus_path = NULL; /* For sidecar processes */
+
+/* New globals for page objects */
+static GHashTable *page_skeletons = NULL; /* gchar *path -> PapersPagePage *skeleton */
+static gchar *document_dbus_path = NULL;  /* Base document path */
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
@@ -113,17 +130,320 @@ handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
 	return TRUE;
 }
 
+/* D-Bus handler for GetPage method */
 static gboolean
-handle_render_page (PapersDocumentProcessorDocumentProcessor *interface,
-                    GDBusMethodInvocation *invocation,
-                    gint page_num,
-                    gint target_width,
-                    gint target_height)
+handle_get_page (PapersDocumentProcessorDocumentProcessor *interface,
+                 GDBusMethodInvocation *invocation,
+                 gint page_num)
 {
-	g_debug ("=== RENDER PAGE HANDLER (Shared Memory) ===");
+	g_debug ("=== GET PAGE HANDLER ===");
+	g_debug ("  Page number: %d", page_num);
+
+	if (!global_document) {
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "No document loaded");
+		return TRUE;
+	}
+
+	gint n_pages = pps_document_get_n_pages (global_document);
+	if (page_num >= n_pages || page_num < 0) {
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_INVALID_ARGS,
+		                                       "Invalid page number: %d (document has %d pages)",
+		                                       page_num, n_pages);
+		return TRUE;
+	}
+
+	gchar *page_path = create_page_path (page_num);
+	g_debug ("  Returning page path: %s", page_path);
+
+	papers_document_processor_document_processor_complete_get_page (interface, invocation, page_path);
+
+	g_free (page_path);
+	return TRUE;
+}
+
+/* D-Bus handler for GetNPages method */
+static gboolean
+handle_get_npages (PapersDocumentProcessorDocumentProcessor *interface,
+                   GDBusMethodInvocation *invocation)
+{
+	g_debug ("=== GET N PAGES HANDLER ===");
+
+	if (!global_document) {
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "No document loaded");
+		return TRUE;
+	}
+
+	gint n_pages = pps_document_get_n_pages (global_document);
+	g_debug ("  Document has %d pages", n_pages);
+
+	papers_document_processor_document_processor_complete_get_npages (interface, invocation, n_pages);
+
+	return TRUE;
+}
+
+/* Load a hardcoded document */
+static gboolean
+load_document (int argc, char *argv[])
+{
+	g_debug ("=== LOADING DOCUMENT ===");
+
+	/* Initialize the papers document library */
+	if (!process_utils_init_papers ()) {
+		return FALSE;
+	}
+
+	/* Parse arguments to get document path */
+	ProcessArgs *args = process_utils_parse_args (argc, argv);
+	if (!args || !args->document_path) {
+		g_debug ("WARN: No document path provided, using fallback");
+		if (args) {
+			process_args_free (args);
+		}
+		/* Fallback to test document */
+		global_document = process_utils_load_document ("/run/build/papers/libview/tests/utf16le-annot.pdf");
+	} else {
+		/* Load the specified document */
+		global_document = process_utils_load_document (args->document_path);
+
+		/* Update custom D-Bus path if provided */
+		if (args->dbus_path) {
+			g_free (custom_dbus_path);
+			custom_dbus_path = g_strdup (args->dbus_path);
+		}
+
+		process_args_free (args);
+	}
+
+	if (global_document) {
+		gint n_pages = pps_document_get_n_pages (global_document);
+		g_debug ("Document loaded successfully with %d pages", n_pages);
+
+		/* Setup document cache for proper rendering */
+		pps_document_setup_cache (global_document);
+
+		/* Check if document supports annotations */
+		if (PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
+			g_debug ("Document supports annotations interface");
+		} else {
+			g_debug ("Document does NOT support annotations interface");
+		}
+	}
+
+	g_debug ("Global document set to %p", global_document);
+	g_debug ("=== DOCUMENT LOADING COMPLETED ===");
+	return TRUE;
+}
+
+/* New forward declarations for page handlers */
+static gboolean handle_page_render (PapersPagePage *interface,
+                                    GDBusMethodInvocation *invocation,
+                                    gint target_width,
+                                    gint target_height,
+                                    gpointer user_data);
+
+/* Create D-Bus path for a page */
+static gchar *
+create_page_path (gint page_num)
+{
+	return g_strdup_printf ("%s/Page%d", document_dbus_path, page_num);
+}
+
+/* Create page skeleton for given page number */
+static PapersPagePage *
+create_page_skeleton (gint page_num)
+{
+	PapersPagePage *page_skeleton = papers_page_page_skeleton_new ();
+
+	/* Connect the Render method handler */
+	g_signal_connect (page_skeleton, "handle-render",
+	                  G_CALLBACK (handle_page_render),
+	                  GINT_TO_POINTER (page_num));
+
+	return page_skeleton;
+}
+
+/* Initialize all page objects for the document */
+static void
+initialize_page_objects (GDBusConnection *connection)
+{
+	if (!global_document) {
+		g_debug ("No document loaded, cannot create page objects");
+		return;
+	}
+
+	gint n_pages = pps_document_get_n_pages (global_document);
+	g_debug ("Creating %d page objects", n_pages);
+
+	page_skeletons = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_object_unref);
+
+	for (gint i = 0; i < n_pages; i++) {
+		gchar *page_path = create_page_path (i);
+		PapersPagePage *page_skeleton = create_page_skeleton (i);
+
+		/* Export the page object on D-Bus */
+		GError *error = NULL;
+		if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (page_skeleton),
+		                                       connection, page_path, &error)) {
+			g_debug ("Failed to export page %d at path %s: %s", i, page_path, error->message);
+			g_error_free (error);
+			g_object_unref (page_skeleton);
+		} else {
+			g_debug ("Exported page %d at path %s", i, page_path);
+			g_hash_table_insert (page_skeletons, g_strdup (page_path), page_skeleton);
+		}
+
+		g_free (page_path);
+	}
+}
+
+int
+main (int argc, char *argv[])
+{
+	GDBusConnection *connection;
+	GError *error = NULL;
+
+	/* Parse arguments and log process info */
+	ProcessArgs *args = process_utils_parse_args (argc, argv);
+	guint process_id = args ? args->process_id : 0;
+	gchar *document_path = args ? g_strdup (args->document_path) : NULL;
+
+	process_utils_log_process_info ("DOCUMENT-PROCESS", process_id, document_path);
+
+	/* Set up custom D-Bus path if provided */
+	if (args && args->dbus_path) {
+		custom_dbus_path = g_strdup (args->dbus_path);
+		document_dbus_path = g_strdup (args->dbus_path);
+	} else {
+		/* Generate document D-Bus path from process ID */
+		document_dbus_path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
+		g_debug ("Generated document D-Bus path: %s", document_dbus_path);
+	}
+
+	process_args_free (args);
+
+	/* Initialize main loop and signal handlers */
+	loop = process_utils_create_main_loop ();
+	process_utils_setup_signal_handlers (loop);
+
+	/* Load the document */
+	g_debug ("Loading document...");
+	if (!load_document (argc, argv)) {
+		g_debug ("ERROR: Failed to load document");
+		g_free (document_path);
+		return 1;
+	}
+	g_debug ("Document loading completed");
+
+	/* Get session bus */
+	g_debug ("Getting session bus...");
+	connection = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
+	if (error) {
+		g_debug ("ERROR: Failed to get session bus: %s", error->message);
+		g_error_free (error);
+		return 1;
+	}
+	g_debug ("Session bus connection: %p", connection);
+	g_debug ("Connection unique name: %s",
+	         g_dbus_connection_get_unique_name (connection));
+
+	/* Print D-Bus connection info for easy testing */
+	if (custom_dbus_path) {
+		const gchar *bus_name = g_dbus_connection_get_unique_name (connection);
+		const gchar *object_path = custom_dbus_path;
+
+		g_print ("=== SIDECAR D-BUS INFO ===\n");
+		g_print ("Bus name: %s\n", bus_name);
+		g_print ("Object path: %s\n", object_path);
+		g_print ("Interface: org.gnome.Papers.DocumentProcessor\n");
+		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.DocumentProcessor.GetAnnotations 0\n", bus_name, object_path);
+	}
+
+	if (custom_dbus_path) {
+		g_print ("========================\n");
+	}
+
+	/* Create skeleton and connect signal handlers */
+	g_debug ("Creating D-Bus skeleton...");
+	skeleton = papers_document_processor_document_processor_skeleton_new ();
+
+	/* Connect D-Bus method handlers */
+	g_signal_connect (skeleton, "handle-get-annotations",
+	                  G_CALLBACK (handle_get_annotations), NULL);
+	g_signal_connect (skeleton, "handle-get-page",
+	                  G_CALLBACK (handle_get_page), NULL);
+	g_signal_connect (skeleton, "handle-get-npages",
+	                  G_CALLBACK (handle_get_npages), NULL);
+
+	/* Export the interface */
+	const gchar *export_path = custom_dbus_path ? custom_dbus_path : document_dbus_path;
+	g_debug ("Exporting D-Bus interface on path: %s", export_path);
+
+	if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
+	                                       connection,
+	                                       export_path,
+	                                       &error)) {
+		g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
+		g_error_free (error);
+		return 1;
+	}
+
+	g_debug ("Interface exported successfully on %s", export_path);
+
+	/* Initialize page objects after successful document export */
+	g_debug ("Initializing page objects...");
+	initialize_page_objects (connection);
+
+	g_debug ("Running as document process on path: %s", export_path);
+	g_debug ("Document process will handle operations and wait for requests");
+
+	/* Run main loop to handle D-Bus method calls */
+	g_debug ("Starting main loop...");
+	g_debug ("Running as document process - will run indefinitely");
+	g_main_loop_run (loop);
+
+	g_debug ("Main loop ended. Document process completed.");
+
+	/* Cleanup */
+	g_debug ("Cleaning up...");
+	if (skeleton)
+		g_object_unref (skeleton);
+	if (page_skeletons)
+		g_hash_table_unref (page_skeletons);
+	g_object_unref (connection);
+	if (global_document)
+		g_object_unref (global_document);
+	if (custom_dbus_path)
+		g_free (custom_dbus_path);
+	if (document_dbus_path)
+		g_free (document_dbus_path);
+	g_free (document_path);
+	process_utils_cleanup_main_loop (loop);
+
+	g_debug ("=== DOCUMENT PROCESS COMPLETED ===");
+	return 0;
+}
+
+/* D-Bus handler for Page Render method */
+static gboolean
+handle_page_render (PapersPagePage *interface,
+                    GDBusMethodInvocation *invocation,
+                    gint target_width,
+                    gint target_height,
+                    gpointer user_data)
+{
+	gint page_num = GPOINTER_TO_INT (user_data);
+
+	g_debug ("=== PAGE RENDER HANDLER ===");
 	g_debug ("  Page number: %d", page_num);
 	g_debug ("  Target size: %dx%d", target_width, target_height);
-	g_debug ("  Global document: %p", global_document);
 
 	if (!global_document) {
 		g_debug ("  No document loaded, creating test surface");
@@ -187,8 +507,6 @@ handle_render_page (PapersDocumentProcessorDocumentProcessor *interface,
 	}
 
 	gint n_pages = pps_document_get_n_pages (global_document);
-	g_debug ("  Document has %d pages", n_pages);
-
 	if (page_num >= n_pages || page_num < 0) {
 		g_debug ("  Invalid page number, returning error");
 		g_dbus_method_invocation_return_error (invocation,
@@ -290,171 +608,6 @@ handle_render_page (PapersDocumentProcessorDocumentProcessor *interface,
 
 	g_debug ("  Successfully returned rendered page via shared memory: %dx%d, stride=%d, format=%d, size=%lu",
 	         width, height, stride, format, data_size);
-	g_debug ("=== END RENDER PAGE HANDLER ===");
+	g_debug ("=== END PAGE RENDER HANDLER ===");
 	return TRUE;
-}
-
-/* Load a hardcoded document */
-static gboolean
-load_document (int argc, char *argv[])
-{
-	g_debug ("=== LOADING DOCUMENT ===");
-
-	/* Initialize the papers document library */
-	if (!process_utils_init_papers ()) {
-		return FALSE;
-	}
-
-	/* Parse arguments to get document path */
-	ProcessArgs *args = process_utils_parse_args (argc, argv);
-	if (!args || !args->document_path) {
-		g_debug ("WARN: No document path provided, using fallback");
-		if (args) {
-			process_args_free (args);
-		}
-		/* Fallback to test document */
-		global_document = process_utils_load_document ("/run/build/papers/libview/tests/utf16le-annot.pdf");
-	} else {
-		/* Load the specified document */
-		global_document = process_utils_load_document (args->document_path);
-
-		/* Update custom D-Bus path if provided */
-		if (args->dbus_path) {
-			g_free (custom_dbus_path);
-			custom_dbus_path = g_strdup (args->dbus_path);
-		}
-
-		process_args_free (args);
-	}
-
-	if (global_document) {
-		gint n_pages = pps_document_get_n_pages (global_document);
-		g_debug ("Document loaded successfully with %d pages", n_pages);
-
-		/* Setup document cache for proper rendering */
-		pps_document_setup_cache (global_document);
-
-		/* Check if document supports annotations */
-		if (PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
-			g_debug ("Document supports annotations interface");
-		} else {
-			g_debug ("Document does NOT support annotations interface");
-		}
-	}
-
-	g_debug ("Global document set to %p", global_document);
-	g_debug ("=== DOCUMENT LOADING COMPLETED ===");
-	return TRUE;
-}
-
-int
-main (int argc, char *argv[])
-{
-	GDBusConnection *connection;
-	GError *error = NULL;
-
-	/* Parse arguments and log process info */
-	ProcessArgs *args = process_utils_parse_args (argc, argv);
-	guint process_id = args ? args->process_id : 0;
-	gchar *document_path = args ? g_strdup (args->document_path) : NULL;
-
-	process_utils_log_process_info ("DOCUMENT-PROCESS", process_id, document_path);
-
-	/* Set up custom D-Bus path if provided */
-	if (args && args->dbus_path) {
-		custom_dbus_path = g_strdup (args->dbus_path);
-	}
-
-	process_args_free (args);
-
-	/* Initialize main loop and signal handlers */
-	loop = process_utils_create_main_loop ();
-	process_utils_setup_signal_handlers (loop);
-
-	/* Load the document */
-	g_debug ("Loading document...");
-	if (!load_document (argc, argv)) {
-		g_debug ("ERROR: Failed to load document");
-		g_free (document_path);
-		return 1;
-	}
-	g_debug ("Document loading completed");
-
-	/* Get session bus */
-	g_debug ("Getting session bus...");
-	connection = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
-	if (error) {
-		g_debug ("ERROR: Failed to get session bus: %s", error->message);
-		g_error_free (error);
-		return 1;
-	}
-	g_debug ("Session bus connection: %p", connection);
-	g_debug ("Connection unique name: %s",
-	         g_dbus_connection_get_unique_name (connection));
-
-	/* Print D-Bus connection info for easy testing */
-	if (custom_dbus_path) {
-		const gchar *bus_name = g_dbus_connection_get_unique_name (connection);
-		const gchar *object_path = custom_dbus_path;
-
-		g_print ("=== SIDECAR D-BUS INFO ===\n");
-		g_print ("Bus name: %s\n", bus_name);
-		g_print ("Object path: %s\n", object_path);
-		g_print ("Interface: org.gnome.Papers.DocumentProcessor\n");
-		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.DocumentProcessor.GetAnnotations 0\n", bus_name, object_path);
-	}
-
-	if (custom_dbus_path) {
-		g_print ("========================\n");
-	}
-
-	/* Create skeleton and connect signal handlers */
-	g_debug ("Creating D-Bus skeleton...");
-	skeleton = papers_document_processor_document_processor_skeleton_new ();
-
-	/* Connect D-Bus method handlers */
-	g_signal_connect (skeleton, "handle-get-annotations",
-	                  G_CALLBACK (handle_get_annotations), NULL);
-	g_signal_connect (skeleton, "handle-render-page",
-	                  G_CALLBACK (handle_render_page), NULL);
-
-	/* Export the interface */
-	const gchar *export_path = custom_dbus_path ? custom_dbus_path : "/org/gnome/Papers/DocumentProcessor";
-	g_debug ("Exporting D-Bus interface on path: %s", export_path);
-
-	if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
-	                                       connection,
-	                                       export_path,
-	                                       &error)) {
-		g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
-		g_error_free (error);
-		return 1;
-	}
-
-	g_debug ("Interface exported successfully on %s", export_path);
-
-	g_debug ("Running as document process on path: %s", export_path);
-	g_debug ("Document process will handle operations and wait for requests");
-
-	/* Run main loop to handle D-Bus method calls */
-	g_debug ("Starting main loop...");
-	g_debug ("Running as document process - will run indefinitely");
-	g_main_loop_run (loop);
-
-	g_debug ("Main loop ended. Document process completed.");
-
-	/* Cleanup */
-	g_debug ("Cleaning up...");
-	if (skeleton)
-		g_object_unref (skeleton);
-	g_object_unref (connection);
-	if (global_document)
-		g_object_unref (global_document);
-	if (custom_dbus_path)
-		g_free (custom_dbus_path);
-	g_free (document_path);
-	process_utils_cleanup_main_loop (loop);
-
-	g_debug ("=== DOCUMENT PROCESS COMPLETED ===");
-	return 0;
 }

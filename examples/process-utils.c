@@ -74,11 +74,15 @@ process_utils_parse_args (int argc, char *argv[])
 			return args;
 		}
 
-		/* Fallback: check for legacy --dbus-path format */
+		/* Fallback: check for legacy --dbus-path format and --process-id flag */
 		for (int i = 1; i < argc; i++) {
 			if (g_strcmp0 (argv[i], "--dbus-path") == 0 && i + 1 < argc) {
 				args->dbus_path = g_strdup (argv[i + 1]);
 				i++; /* Skip the path value */
+				continue;
+			} else if (g_strcmp0 (argv[i], "--process-id") == 0 && i + 1 < argc) {
+				args->process_id = g_ascii_strtoull (argv[i + 1], NULL, 10);
+				i++; /* Skip the process ID value */
 				continue;
 			} else if (!args->document_path) {
 				/* This should be the document path */

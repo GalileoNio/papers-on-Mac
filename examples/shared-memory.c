@@ -70,6 +70,15 @@ create_shared_memory_from_surface (cairo_surface_t *surface,
 	if (surface_data) {
 		memcpy ((guchar *) mapped + sizeof (SharedMemoryHeader), surface_data, image_data_size);
 		g_debug ("Copied %lu bytes of surface data to shared memory", image_data_size);
+
+		/* DEBUG: Write the surface to a PNG file for inspection */
+		const char *debug_png = "./debug_shared_memory_surface.png";
+		cairo_status_t status = cairo_surface_write_to_png (surface, debug_png);
+		if (status == CAIRO_STATUS_SUCCESS) {
+			g_debug ("Wrote debug PNG to %s", debug_png);
+		} else {
+			g_debug ("Failed to write debug PNG: %s", cairo_status_to_string (status));
+		}
 	} else {
 		g_warning ("Failed to get surface data");
 		munmap (mapped, *data_size);

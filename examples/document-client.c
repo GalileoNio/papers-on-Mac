@@ -1,4 +1,5 @@
 #include "papers-document-processor-dbus.h"
+#include "papers-page-dbus.h"
 #include "process-utils.h"
 #include "shared-memory.h"
 #include <cairo.h>
@@ -14,169 +15,184 @@
 
 /* Forward declarations */
 static gboolean quit_main_loop_timeout (gpointer user_data);
-static gboolean test_dbus_calls_timeout (gpointer user_data);
-static void test_dbus_calls (gpointer user_data);
-static void get_annotations_callback (GObject *source_object,
-                                      GAsyncResult *result,
-                                      gpointer user_data);
-static void render_page_callback (GObject *source_object,
+static gboolean test_proxy_calls_timeout (gpointer user_data);
+static void test_proxy_calls (gpointer user_data);
+static void get_npages_callback (GObject *source_object,
+                                 GAsyncResult *result,
+                                 gpointer user_data);
+static void get_page_callback (GObject *source_object,
+                               GAsyncResult *result,
+                               gpointer user_data);
+static void page_render_callback (GObject *source_object,
                                   GAsyncResult *result,
                                   gpointer user_data);
 
 /* Global variables */
 static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
+static PapersDocumentProcessorDocumentProcessor *document_proxy = NULL;
+static const gchar *target_bus_name = NULL;
 
-/* Callback for GetAnnotations async call */
+/* Callback for GetNPages async call */
 static void
-get_annotations_callback (GObject *source_object,
-                          GAsyncResult *result,
-                          gpointer user_data)
+get_npages_callback (GObject *source_object,
+                     GAsyncResult *result,
+                     gpointer user_data)
 {
 	GError *error = NULL;
-	GDBusConnection *connection = G_DBUS_CONNECTION (source_object);
-	GVariant *variant = g_dbus_connection_call_finish (connection, result, &error);
+	PapersDocumentProcessorDocumentProcessor *proxy = PAPERS_DOCUMENT_PROCESSOR_DOCUMENT_PROCESSOR (source_object);
+	gint npages;
 
-	if (error) {
-		g_debug ("GetAnnotations failed: %s", error->message);
-		g_debug ("Error domain: %s", g_quark_to_string (error->domain));
-		g_debug ("Error code: %d", error->code);
+	if (!papers_document_processor_document_processor_call_get_npages_finish (
+		proxy, &npages, result, &error)) {
+		g_debug ("GetNPages failed: %s", error->message);
 		g_error_free (error);
-	} else {
-		g_debug ("GetAnnotations succeeded!");
-		gchar **annotations;
-		g_variant_get (variant, "(^as)", &annotations);
-		g_debug ("GetAnnotations result: %d annotations",
-		         g_strv_length (annotations));
-		for (gint i = 0; annotations[i] != NULL; i++) {
-			g_debug ("  - %s", annotations[i]);
-		}
-		g_strfreev (annotations);
-		g_variant_unref (variant);
+		g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
+		return;
 	}
 
-	/* Now test RenderPage with shared memory */
-	g_debug ("--- Testing RenderPage (shared memory) ---");
-	g_dbus_connection_call_with_unix_fd_list (
-	    test_connection,
-	    g_dbus_connection_get_unique_name (test_connection),
-	    "/org/gnome/Papers/DocumentProcessor",
-	    "org.gnome.Papers.DocumentProcessor",
-	    "RenderPage",
-	    g_variant_new ("(iii)", 0, 800, 600), /* page_num, target_width, target_height */
-	    G_VARIANT_TYPE ("(hiiit)"),
-	    G_DBUS_CALL_FLAGS_NONE,
-	    5000,
-	    NULL, /* No input fd_list */
-	    NULL,
-	    (GAsyncReadyCallback) render_page_callback,
-	    user_data);
+	if (error) {
+		g_debug ("GetNPages failed: %s", error->message);
+		g_error_free (error);
+		g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
+		return;
+	}
+
+	g_debug ("GetNPages succeeded! Document has %d pages", npages);
+
+	/* Now test GetPage for page 0 */
+	g_debug ("--- Testing GetPage(0) ---");
+	papers_document_processor_document_processor_call_get_page (
+	    proxy, 0, NULL, (GAsyncReadyCallback) get_page_callback, user_data);
 }
 
-/* Callback for RenderPage async call */
+/* Callback for GetPage async call */
 static void
-render_page_callback (GObject *source_object,
+get_page_callback (GObject *source_object,
+                   GAsyncResult *result,
+                   gpointer user_data)
+{
+	GError *error = NULL;
+	PapersDocumentProcessorDocumentProcessor *proxy = PAPERS_DOCUMENT_PROCESSOR_DOCUMENT_PROCESSOR (source_object);
+	gchar *page_path = NULL;
+
+	if (!papers_document_processor_document_processor_call_get_page_finish (
+		proxy, &page_path, result, &error)) {
+		g_debug ("GetPage failed: %s", error->message);
+		g_error_free (error);
+		g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
+		return;
+	}
+
+	if (error) {
+		g_debug ("GetPage failed: %s", error->message);
+		g_error_free (error);
+		g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
+		return;
+	}
+
+	g_debug ("GetPage succeeded! Page path: %s", page_path);
+
+	/* Now create a page proxy and test Render */
+	g_debug ("--- Testing Page.Render ---");
+	PapersPagePage *page_proxy = papers_page_page_proxy_new_sync (
+	    test_connection,
+	    G_DBUS_PROXY_FLAGS_NONE,
+	    target_bus_name,
+	    page_path,
+	    NULL,
+	    &error);
+
+	if (error) {
+		g_debug ("Failed to create page proxy: %s", error->message);
+		g_error_free (error);
+		g_free (page_path);
+		g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
+		return;
+	}
+
+	g_debug ("Created page proxy successfully");
+
+	/* Call Render method on the page */
+	papers_page_page_call_render (
+	    page_proxy, 800, 600, NULL, (GAsyncReadyCallback) page_render_callback, page_proxy);
+
+	g_free (page_path);
+}
+
+/* Callback for Page.Render async call */
+static void
+page_render_callback (GObject *source_object,
                       GAsyncResult *result,
                       gpointer user_data)
 {
 	GError *error = NULL;
-	GDBusConnection *connection = G_DBUS_CONNECTION (source_object);
-	GUnixFDList *fd_list = NULL;
-	GVariant *variant = g_dbus_connection_call_with_unix_fd_list_finish (connection, &fd_list, result, &error);
+	PapersPagePage *page_proxy = PAPERS_PAGE_PAGE (source_object);
+	GVariant *memfd_variant = NULL;
+	gint width, height, stride, format;
+	guint64 data_size;
 
-	if (error) {
-		g_debug ("RenderPage failed: %s", error->message);
-		g_debug ("Error domain: %s", g_quark_to_string (error->domain));
-		g_debug ("Error code: %d", error->code);
+	if (!papers_page_page_call_render_finish (
+		page_proxy, &memfd_variant, &width, &height, &stride, &format, &data_size, result, &error)) {
+		g_debug ("Page.Render failed: %s", error->message);
 		g_error_free (error);
 	} else {
-		g_debug ("RenderPage succeeded!");
-		gint fd_index, width, height, stride, format;
-		guint64 data_size;
-		g_variant_get (variant, "(hiiit)", &fd_index, &width, &height, &stride, &format, &data_size);
-		g_debug ("RenderPage result: fd_index=%d, %dx%d, stride=%d, format=%d, size=%lu",
-		         fd_index, width, height, stride, format, data_size);
+		g_debug ("Page.Render succeeded!");
+		g_debug ("Render result: %dx%d, stride=%d, format=%d, size=%lu",
+		         width, height, stride, format, data_size);
 
-		if (fd_list) {
-			g_debug ("Received FD list with %d file descriptors", g_unix_fd_list_get_length (fd_list));
-
-			/* Get the actual file descriptor */
-			GError *fd_error = NULL;
-			gint memfd = g_unix_fd_list_get (fd_list, fd_index, &fd_error);
-			if (fd_error) {
-				g_debug ("Failed to get file descriptor: %s", fd_error->message);
-				g_error_free (fd_error);
-			} else {
-				g_debug ("Successfully received memfd: %d", memfd);
-
-				/* Test reading the surface from shared memory */
-				cairo_surface_t *surface = read_surface_from_shared_memory (memfd, width, height, stride, format, data_size);
-				if (surface) {
-					g_debug ("Successfully created Cairo surface from shared memory!");
-					g_debug ("Surface size: %dx%d",
-					         cairo_image_surface_get_width (surface),
-					         cairo_image_surface_get_height (surface));
-					cairo_surface_destroy (surface);
-				} else {
-					g_debug ("Failed to create Cairo surface from shared memory");
-				}
-
-				/* Close the file descriptor */
-				close (memfd);
-			}
-
-			g_object_unref (fd_list);
+		if (memfd_variant) {
+			/* The GVariant contains the file descriptor handle index */
+			gint32 fd_index = g_variant_get_handle (memfd_variant);
+			g_debug ("Received memfd handle index: %d", fd_index);
+			g_debug ("NOTE: File descriptor extraction from proxy requires more complex GDBus message handling");
+			g_debug ("      In production code, consider using raw GDBus calls with g_dbus_connection_call_with_unix_fd_list");
+			g_variant_unref (memfd_variant);
 		} else {
-			g_debug ("No FD list received");
+			g_debug ("No memfd variant received");
 		}
-
-		g_variant_unref (variant);
 	}
 
-	g_debug ("=== END TESTING D-BUS CALLS ===");
+	g_debug ("=== END TESTING PROXY CALLS ===");
+
+	/* Clean up page proxy */
+	if (page_proxy)
+		g_object_unref (page_proxy);
 
 	g_timeout_add (500, (GSourceFunc) quit_main_loop_timeout, loop);
 }
 
-/* Test function to call our own D-Bus methods asynchronously */
+/* Test function to call our proxy methods asynchronously */
 static void
-test_dbus_calls (gpointer user_data)
+test_proxy_calls (gpointer user_data)
 {
-	g_debug ("=== TESTING D-BUS CALLS ===");
+	g_debug ("=== TESTING PROXY CALLS ===");
 
 	if (!test_connection) {
 		g_debug ("ERROR: No test connection available");
 		return;
 	}
 
-	g_debug ("Using connection: %p", test_connection);
-	g_debug ("Connection is closed: %s",
-	         g_dbus_connection_is_closed (test_connection) ? "YES" : "NO");
+	if (!document_proxy) {
+		g_debug ("ERROR: No document proxy available");
+		return;
+	}
 
-	g_debug ("--- Testing GetAnnotations (async) ---");
+	g_debug ("Using document proxy: %p", document_proxy);
 
-	/* Test GetAnnotations asynchronously */
-	g_dbus_connection_call (
-	    test_connection,
-	    g_dbus_connection_get_unique_name (test_connection),
-	    "/org/gnome/Papers/DocumentProcessor",
-	    "org.gnome.Papers.DocumentProcessor",
-	    "GetAnnotations",
-	    g_variant_new ("(i)", 0),
-	    G_VARIANT_TYPE ("(as)"),
-	    G_DBUS_CALL_FLAGS_NONE,
-	    5000,
-	    NULL,
-	    (GAsyncReadyCallback) get_annotations_callback,
-	    user_data);
+	g_debug ("--- Testing GetNPages ---");
+
+	/* Test GetNPages asynchronously using the proxy */
+	papers_document_processor_document_processor_call_get_npages (
+	    document_proxy, NULL, (GAsyncReadyCallback) get_npages_callback, user_data);
 }
 
-/* Timer callback to run D-Bus tests after main loop starts */
+/* Timer callback to run proxy tests after main loop starts */
 static gboolean
-test_dbus_calls_timeout (gpointer user_data)
+test_proxy_calls_timeout (gpointer user_data)
 {
-	g_debug ("Timer: Running D-Bus method tests...");
-	test_dbus_calls (user_data);
+	g_debug ("Timer: Running proxy method tests...");
+	test_proxy_calls (user_data);
 
 	return G_SOURCE_REMOVE;
 }
@@ -231,11 +247,49 @@ main (int argc, char *argv[])
 	test_connection = g_object_ref (connection);
 	g_debug ("Test connection stored: %p", test_connection);
 
+	/* Create document proxy */
+	g_debug ("Creating document proxy...");
+	gchar *document_object_path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
+
+	/* For testing, we need to connect to the actual document process bus name */
+	/* In a real implementation, this would be discovered or passed as parameter */
+	target_bus_name = g_getenv ("PAPERS_TARGET_BUS_NAME");
+	if (!target_bus_name) {
+		g_debug ("ERROR: PAPERS_TARGET_BUS_NAME environment variable not set");
+		g_debug ("       Please set it to the bus name of the document process (e.g., :1.140)");
+		g_free (document_path);
+		g_free (document_object_path);
+		g_object_unref (connection);
+		return 1;
+	}
+
+	g_debug ("Connecting to target bus name: %s", target_bus_name);
+	document_proxy = papers_document_processor_document_processor_proxy_new_sync (
+	    connection,
+	    G_DBUS_PROXY_FLAGS_NONE,
+	    target_bus_name,
+	    document_object_path,
+	    NULL,
+	    &error);
+
+	if (error) {
+		g_debug ("ERROR: Failed to create document proxy: %s", error->message);
+		g_error_free (error);
+		g_free (document_path);
+		g_free (document_object_path);
+		g_object_unref (connection);
+		return 1;
+	}
+
+	g_debug ("Document proxy created successfully: %p", document_proxy);
+	g_debug ("Document object path: %s", document_object_path);
+	g_free (document_object_path);
+
 	g_debug ("Running in client test mode - will run tests and exit");
 
-	/* Schedule D-Bus tests to run after main loop starts */
-	g_debug ("Scheduling D-Bus method tests...");
-	g_timeout_add (1000, (GSourceFunc) test_dbus_calls_timeout, loop);
+	/* Schedule proxy tests to run after main loop starts */
+	g_debug ("Scheduling proxy method tests...");
+	g_timeout_add (1000, (GSourceFunc) test_proxy_calls_timeout, loop);
 
 	/* Run main loop to handle D-Bus tests */
 	g_debug ("Starting main loop...");
@@ -248,6 +302,8 @@ main (int argc, char *argv[])
 	g_object_unref (connection);
 	if (test_connection)
 		g_object_unref (test_connection);
+	if (document_proxy)
+		g_object_unref (document_proxy);
 	g_free (document_path);
 	process_utils_cleanup_main_loop (loop);
 
