@@ -80,6 +80,10 @@ config_h.set_quoted('PACKAGE_VERSION', pps_version)
 config_h.set_quoted('VERSION', pps_version)
 config_h.set_quoted('PPS_LOCALEDIR', pps_localedir)
 
+# Define libexecdir for document-process executable path
+pps_libexecdir = join_paths(pps_prefix, get_option('libexecdir'))
+config_h.set_quoted('PPS_LIBEXECDIR', pps_libexecdir)
+
 # i18n
 config_h.set_quoted('GETTEXT_PACKAGE', pps_name)
 

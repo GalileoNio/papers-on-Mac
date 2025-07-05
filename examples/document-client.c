@@ -1,4 +1,4 @@
-#include "papers-document-processor-dbus.h"
+#include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
 #include "process-utils.h"
 #include "shared-memory.h"
@@ -30,7 +30,7 @@ static void page_render_callback (GObject *source_object,
 /* Global variables */
 static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
-static PapersDocumentProcessorDocumentProcessor *document_proxy = NULL;
+static PapersDocumentDocument *document_proxy = NULL;
 static const gchar *target_bus_name = NULL;
 
 /* Callback for GetNPages async call */
@@ -40,10 +40,10 @@ get_npages_callback (GObject *source_object,
                      gpointer user_data)
 {
 	GError *error = NULL;
-	PapersDocumentProcessorDocumentProcessor *proxy = PAPERS_DOCUMENT_PROCESSOR_DOCUMENT_PROCESSOR (source_object);
+	PapersDocumentDocument *proxy = PAPERS_DOCUMENT_DOCUMENT (source_object);
 	gint npages;
 
-	if (!papers_document_processor_document_processor_call_get_npages_finish (
+	if (!papers_document_document_call_get_npages_finish (
 		proxy, &npages, result, &error)) {
 		g_debug ("GetNPages failed: %s", error->message);
 		g_error_free (error);
@@ -62,7 +62,7 @@ get_npages_callback (GObject *source_object,
 
 	/* Now test GetPage for page 0 */
 	g_debug ("--- Testing GetPage(0) ---");
-	papers_document_processor_document_processor_call_get_page (
+	papers_document_document_call_get_page (
 	    proxy, 0, NULL, (GAsyncReadyCallback) get_page_callback, user_data);
 }
 
@@ -73,10 +73,10 @@ get_page_callback (GObject *source_object,
                    gpointer user_data)
 {
 	GError *error = NULL;
-	PapersDocumentProcessorDocumentProcessor *proxy = PAPERS_DOCUMENT_PROCESSOR_DOCUMENT_PROCESSOR (source_object);
+	PapersDocumentDocument *proxy = PAPERS_DOCUMENT_DOCUMENT (source_object);
 	gchar *page_path = NULL;
 
-	if (!papers_document_processor_document_processor_call_get_page_finish (
+	if (!papers_document_document_call_get_page_finish (
 		proxy, &page_path, result, &error)) {
 		g_debug ("GetPage failed: %s", error->message);
 		g_error_free (error);
@@ -183,7 +183,7 @@ test_proxy_calls (gpointer user_data)
 	g_debug ("--- Testing GetNPages ---");
 
 	/* Test GetNPages asynchronously using the proxy */
-	papers_document_processor_document_processor_call_get_npages (
+	papers_document_document_call_get_npages (
 	    document_proxy, NULL, (GAsyncReadyCallback) get_npages_callback, user_data);
 }
 
@@ -264,7 +264,7 @@ main (int argc, char *argv[])
 	}
 
 	g_debug ("Connecting to target bus name: %s", target_bus_name);
-	document_proxy = papers_document_processor_document_processor_proxy_new_sync (
+	document_proxy = papers_document_document_proxy_new_sync (
 	    connection,
 	    G_DBUS_PROXY_FLAGS_NONE,
 	    target_bus_name,

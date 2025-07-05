@@ -5,19 +5,36 @@ cflags = [
   '-DPAPERS_COMPILATION',
 ]
 
-# Generate D-Bus code for DocumentProcessor interface
-papers_document_processor_dbus_sources = gnome.gdbus_codegen('papers-document-processor-dbus',
-  sources: 'org.gnome.Papers.DocumentProcessor.xml',
-  interface_prefix: 'org.gnome.Papers.',
-  namespace: 'PapersDocumentProcessor',
+# Configuration for D-Bus interface files
+dbus_conf = configuration_data()
+dbus_conf.set('APP_ID', app_id)
+
+# Configure D-Bus interface files with APP_ID
+document_xml = configure_file(
+  input: 'org.gnome.Papers.Document.xml',
+  output: 'org.gnome.Papers.Document.xml',
+  configuration: dbus_conf,
+)
+
+page_xml = configure_file(
+  input: 'org.gnome.Papers.Page.xml',
+  output: 'org.gnome.Papers.Page.xml',
+  configuration: dbus_conf,
+)
+
+# Generate D-Bus code for Document interface
+papers_document_dbus_sources = gnome.gdbus_codegen('papers-document-dbus',
+  sources: document_xml,
+  interface_prefix: '@0@.'.format(app_id),
+  namespace: 'PapersDocument',
   autocleanup: 'all',
   extra_args: ['--pragma-once']
 )
 
 # Generate D-Bus code for Page interface
 papers_page_dbus_sources = gnome.gdbus_codegen('papers-page-dbus',
-  sources: 'org.gnome.Papers.Page.xml',
-  interface_prefix: 'org.gnome.Papers.',
+  sources: page_xml,
+  interface_prefix: '@0@.'.format(app_id),
   namespace: 'PapersPage',
   autocleanup: 'all',
   extra_args: ['--pragma-once']
@@ -32,7 +49,7 @@ process_utils_sources = files(
 document_client = executable('document-client',
   'document-client.c',
   process_utils_sources,
-  papers_document_processor_dbus_sources,
+  papers_document_dbus_sources,
   papers_page_dbus_sources,
   dependencies: [
     gio_dep,
@@ -51,7 +68,7 @@ document_client = executable('document-client',
 document_process = executable('document-process',
   'document-process.c',
   process_utils_sources,
-  papers_document_processor_dbus_sources,
+  papers_document_dbus_sources,
   papers_page_dbus_sources,
   dependencies: [
     gio_dep,
@@ -63,5 +80,6 @@ document_process = executable('document-process',
   include_directories: [
     include_directories('..'),  # Include build root for config.h
   ],
-  install: true
+  install: true,
+  install_dir: get_option('libexecdir')
 )

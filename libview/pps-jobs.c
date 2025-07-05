@@ -925,7 +925,6 @@ static void
 _pps_spawn_sidecar_process (const char *document_uri)
 {
 	pid_t pid;
-	const char *document_process_path = NULL;
 	char *document_path = NULL;
 	gchar *dbus_path = NULL;
 
@@ -951,27 +950,12 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	dbus_path = generate_dbus_path_for_document (document_process_id);
 	g_debug ("Generated D-Bus path: %s", dbus_path);
 
-	/* Try to find the document-process executable in various locations */
-	const char *search_paths[] = {
-		"./examples/document-process",          /* Build directory */
-		"../examples/document-process",         /* Parent build directory */
-		"../../examples/document-process",      /* Grandparent build directory */
-		"/app/bin/document-process",            /* Flatpak application directory */
-		"/usr/bin/document-process",            /* System directory */
-		"/usr/local/bin/document-process",      /* Local installation */
-		"/usr/libexec/papers/document-process", /* Installation location */
-		NULL
-	};
+	/* Try to find the document-process executable */
+	gchar *document_process_path = g_build_filename (PPS_LIBEXECDIR, "document-process", NULL);
 
-	for (int i = 0; search_paths[i] != NULL; i++) {
-		if (g_file_test (search_paths[i], G_FILE_TEST_IS_EXECUTABLE)) {
-			document_process_path = search_paths[i];
-			break;
-		}
-	}
-
-	if (!document_process_path) {
-		g_debug ("Could not find document-process executable in any of the search paths, skipping sidecar spawn");
+	if (!g_file_test (document_process_path, G_FILE_TEST_IS_EXECUTABLE)) {
+		g_debug ("Could not find document-process executable at %s, skipping sidecar spawn", document_process_path);
+		g_free (document_process_path);
 		g_free (document_path);
 		g_free (dbus_path);
 		return;
@@ -984,7 +968,7 @@ _pps_spawn_sidecar_process (const char *document_uri)
 	/* Prepare arguments for spawning the sidecar process */
 	gchar *process_id_str = g_strdup_printf ("%u", document_process_id);
 	gchar *argv[] = {
-		(gchar *) document_process_path,
+		document_process_path,
 		process_id_str, /* Pass process ID as first argument */
 		document_path,  /* Document path as second argument */
 		NULL
@@ -1016,6 +1000,7 @@ _pps_spawn_sidecar_process (const char *document_uri)
 
 	g_free (process_id_str);
 
+	g_free (document_process_path);
 	g_free (document_path);
 	g_free (dbus_path);
 }

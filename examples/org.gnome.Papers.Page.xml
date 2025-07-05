@@ -1,7 +1,7 @@
 <!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
 <node>
-  <interface name="org.gnome.Papers.Page">
+  <interface name="@APP_ID@.Page">
     <method name="Render">
       <arg type="i" name="target_width" direction="in"/>
       <arg type="i" name="target_height" direction="in"/>

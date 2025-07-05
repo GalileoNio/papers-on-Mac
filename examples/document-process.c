@@ -1,4 +1,5 @@
-#include "papers-document-processor-dbus.h"
+#include "config.h"
+#include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
 #include "process-utils.h"
 #include "shared-memory.h"
@@ -31,7 +32,7 @@ static void initialize_page_objects (GDBusConnection *connection);
 /* Global variables */
 static PpsDocument *global_document = NULL;
 static GMainLoop *loop = NULL;
-static PapersDocumentProcessorDocumentProcessor *skeleton = NULL;
+static PapersDocumentDocument *skeleton = NULL;
 static gchar *custom_dbus_path = NULL; /* For sidecar processes */
 
 /* New globals for page objects */
@@ -40,7 +41,7 @@ static gchar *document_dbus_path = NULL;  /* Base document path */
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
-handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
+handle_get_annotations (PapersDocumentDocument *interface,
                         GDBusMethodInvocation *invocation,
                         gint page_num)
 {
@@ -57,7 +58,7 @@ handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
 			"Test annotation 3: gdbus_codegen working correctly",
 			NULL
 		};
-		papers_document_processor_document_processor_complete_get_annotations (interface, invocation, test_annotations);
+		papers_document_document_complete_get_annotations (interface, invocation, test_annotations);
 		g_debug ("  Returned 3 test annotations for page %d", page_num);
 		return TRUE;
 	}
@@ -78,7 +79,7 @@ handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
 	if (!PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
 		g_debug ("  Document doesn't support annotations, returning empty list");
 		const gchar *empty_annotations[] = { NULL };
-		papers_document_processor_document_processor_complete_get_annotations (interface, invocation, empty_annotations);
+		papers_document_document_complete_get_annotations (interface, invocation, empty_annotations);
 		return TRUE;
 	}
 
@@ -118,8 +119,8 @@ handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
 
 	g_debug ("  Returning %d real annotations for page %d", i, page_num);
 
-	papers_document_processor_document_processor_complete_get_annotations (interface, invocation,
-	                                                                       (const gchar *const *) annotation_strings);
+	papers_document_document_complete_get_annotations (interface, invocation,
+	                                                   (const gchar *const *) annotation_strings);
 
 	/* Cleanup */
 	g_strfreev (annotation_strings);
@@ -132,7 +133,7 @@ handle_get_annotations (PapersDocumentProcessorDocumentProcessor *interface,
 
 /* D-Bus handler for GetPage method */
 static gboolean
-handle_get_page (PapersDocumentProcessorDocumentProcessor *interface,
+handle_get_page (PapersDocumentDocument *interface,
                  GDBusMethodInvocation *invocation,
                  gint page_num)
 {
@@ -160,7 +161,7 @@ handle_get_page (PapersDocumentProcessorDocumentProcessor *interface,
 	gchar *page_path = create_page_path (page_num);
 	g_debug ("  Returning page path: %s", page_path);
 
-	papers_document_processor_document_processor_complete_get_page (interface, invocation, page_path);
+	papers_document_document_complete_get_page (interface, invocation, page_path);
 
 	g_free (page_path);
 	return TRUE;
@@ -168,7 +169,7 @@ handle_get_page (PapersDocumentProcessorDocumentProcessor *interface,
 
 /* D-Bus handler for GetNPages method */
 static gboolean
-handle_get_npages (PapersDocumentProcessorDocumentProcessor *interface,
+handle_get_npages (PapersDocumentDocument *interface,
                    GDBusMethodInvocation *invocation)
 {
 	g_debug ("=== GET N PAGES HANDLER ===");
@@ -184,7 +185,7 @@ handle_get_npages (PapersDocumentProcessorDocumentProcessor *interface,
 	gint n_pages = pps_document_get_n_pages (global_document);
 	g_debug ("  Document has %d pages", n_pages);
 
-	papers_document_processor_document_processor_complete_get_npages (interface, invocation, n_pages);
+	papers_document_document_complete_get_npages (interface, invocation, n_pages);
 
 	return TRUE;
 }
@@ -359,11 +360,27 @@ main (int argc, char *argv[])
 		const gchar *bus_name = g_dbus_connection_get_unique_name (connection);
 		const gchar *object_path = custom_dbus_path;
 
+		/* Construct interface name dynamically based on build profile */
+		gchar *interface_name;
+#ifdef PROFILE
+		g_debug ("PROFILE is defined as: %s", PROFILE);
+		if (g_str_equal (PROFILE, ".Devel")) {
+			interface_name = g_strdup ("org.gnome.Papers.Devel.Document");
+		} else {
+			interface_name = g_strdup ("org.gnome.Papers.Document");
+		}
+#else
+		g_debug ("PROFILE is not defined");
+		interface_name = g_strdup ("org.gnome.Papers.Document");
+#endif
+
 		g_print ("=== SIDECAR D-BUS INFO ===\n");
 		g_print ("Bus name: %s\n", bus_name);
 		g_print ("Object path: %s\n", object_path);
-		g_print ("Interface: org.gnome.Papers.DocumentProcessor\n");
-		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method org.gnome.Papers.DocumentProcessor.GetAnnotations 0\n", bus_name, object_path);
+		g_print ("Interface: %s\n", interface_name);
+		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method %s.GetAnnotations 0\n", bus_name, object_path, interface_name);
+
+		g_free (interface_name);
 	}
 
 	if (custom_dbus_path) {
@@ -372,7 +389,7 @@ main (int argc, char *argv[])
 
 	/* Create skeleton and connect signal handlers */
 	g_debug ("Creating D-Bus skeleton...");
-	skeleton = papers_document_processor_document_processor_skeleton_new ();
+	skeleton = papers_document_document_skeleton_new ();
 
 	/* Connect D-Bus method handlers */
 	g_signal_connect (skeleton, "handle-get-annotations",
