@@ -15,20 +15,16 @@ typedef struct {
 	gchar reserved[40]; /* For future use */
 } SharedMemoryHeader;
 
-/* Create shared memory from Cairo surface */
-gint create_shared_memory_from_surface (cairo_surface_t *surface,
-                                        gint *width,
-                                        gint *height,
-                                        gint *stride,
-                                        gint *format,
-                                        guint64 *data_size);
+/* Create Cairo surface with shared memory backing - unified function for both cases */
+cairo_surface_t *create_surface_from_shared_memory (gint memfd, /* -1 to create new, >=0 to use existing */
+                                                    gint width,
+                                                    gint height,
+                                                    cairo_format_t format,
+                                                    gint *out_memfd, /* receives new fd if memfd was -1 */
+                                                    gint *out_stride,
+                                                    guint64 *out_data_size);
 
-/* Read Cairo surface data from shared memory */
-cairo_surface_t *read_surface_from_shared_memory (gint memfd,
-                                                  gint width,
-                                                  gint height,
-                                                  gint stride,
-                                                  gint format,
-                                                  guint64 data_size);
+/* Export Cairo surface to PNG file for testing/debugging */
+gboolean write_surface_to_png (cairo_surface_t *surface, const gchar *filename);
 
 G_END_DECLS

@@ -465,8 +465,19 @@ handle_page_render (PapersPagePage *interface,
 	if (!global_document) {
 		g_debug ("  No document loaded, creating test surface");
 
-		/* Create a test surface with a simple pattern */
-		cairo_surface_t *test_surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, target_width, target_height);
+		/* Create a test surface backed by shared memory */
+		gint memfd, stride;
+		guint64 data_size;
+		cairo_surface_t *test_surface = create_surface_from_shared_memory (
+		    -1, /* Create new memfd */
+		    target_width, target_height, CAIRO_FORMAT_ARGB32,
+		    &memfd, &stride, &data_size);
+
+		if (!test_surface) {
+			g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED, "Failed to create shared memory surface");
+			return TRUE;
+		}
+
 		cairo_t *cr = cairo_create (test_surface);
 
 		/* Fill with gradient */
@@ -488,23 +499,22 @@ handle_page_render (PapersPagePage *interface,
 
 		cairo_destroy (cr);
 
-		/* Create shared memory from surface */
-		gint width, height, stride, format;
-		guint64 data_size;
-		gint memfd = create_shared_memory_from_surface (test_surface, &width, &height, &stride, &format, &data_size);
+		/* Flush the surface to ensure all drawing is complete */
+		cairo_surface_flush (test_surface);
 
+		/* Get surface properties for return values */
+		gint width = cairo_image_surface_get_width (test_surface);
+		gint height = cairo_image_surface_get_height (test_surface);
+		gint format = cairo_image_surface_get_format (test_surface);
+
+		/* Destroy the surface - this will not destroy the shared memory since it's owned by the fd */
 		cairo_surface_destroy (test_surface);
-
-		if (memfd < 0) {
-			g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED, "Failed to create shared memory");
-			return TRUE;
-		}
 
 		/* Create UnixFDList and add our fd */
 		GUnixFDList *fd_list = g_unix_fd_list_new ();
 		GError *error = NULL;
 		gint fd_index = g_unix_fd_list_append (fd_list, memfd, &error);
-		close (memfd); /* Close our copy */
+		close (memfd); /* Close our copy after adding to fd_list */
 
 		if (error) {
 			g_debug ("Failed to add fd to list: %s", error->message);
@@ -556,11 +566,36 @@ handle_page_render (PapersPagePage *interface,
 
 	g_debug ("  Calculated scale: %.4f (scale_x=%.4f, scale_y=%.4f)", scale, scale_x, scale_y);
 
+	/* Calculate actual rendered size */
+	gint rendered_width = (gint) (page_width * scale);
+	gint rendered_height = (gint) (page_height * scale);
+
+	g_debug ("  Rendered size will be: %dx%d", rendered_width, rendered_height);
+
+	/* Create our shared memory surface with target dimensions */
+	gint memfd, stride;
+	guint64 data_size;
+	cairo_surface_t *target_surface = create_surface_from_shared_memory (
+	    -1, /* Create new memfd */
+	    target_width, target_height, CAIRO_FORMAT_ARGB32,
+	    &memfd, &stride, &data_size);
+
+	if (!target_surface) {
+		g_debug ("  Failed to create shared memory surface");
+		g_object_unref (page);
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "Failed to create shared memory surface");
+		return TRUE;
+	}
+
 	/* Create render context */
 	PpsRenderContext *rc = pps_render_context_new (page, 0, scale, PPS_RENDER_ANNOTS_ALL);
 	if (!rc) {
 		g_debug ("  Failed to create render context");
 		g_object_unref (page);
+		cairo_surface_destroy (target_surface);
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_FAILED,
@@ -568,14 +603,15 @@ handle_page_render (PapersPagePage *interface,
 		return TRUE;
 	}
 
-	/* Render the page */
+	/* Render the page to a temporary surface */
 	g_debug ("  Rendering page using pps_document_render...");
-	cairo_surface_t *surface = pps_document_render (global_document, rc);
+	cairo_surface_t *rendered_surface = pps_document_render (global_document, rc);
 
-	if (!surface) {
+	if (!rendered_surface) {
 		g_debug ("  Failed to render page %d", page_num);
 		g_object_unref (rc);
 		g_object_unref (page);
+		cairo_surface_destroy (target_surface);
 		g_dbus_method_invocation_return_error (invocation,
 		                                       G_DBUS_ERROR,
 		                                       G_DBUS_ERROR_FAILED,
@@ -583,29 +619,55 @@ handle_page_render (PapersPagePage *interface,
 		return TRUE;
 	}
 
-	/* Create shared memory from rendered surface */
-	gint width, height, stride, format;
-	guint64 data_size;
-	gint memfd = create_shared_memory_from_surface (surface, &width, &height, &stride, &format, &data_size);
+	/* Clear the target surface and copy the rendered content to it */
+	cairo_t *cr = cairo_create (target_surface);
 
-	cairo_surface_destroy (surface);
+	/* Clear with white background */
+	cairo_set_source_rgb (cr, 1.0, 1.0, 1.0);
+	cairo_paint (cr);
+
+	/* Center the rendered page on the target surface */
+	gdouble x_offset = (target_width - rendered_width) / 2.0;
+	gdouble y_offset = (target_height - rendered_height) / 2.0;
+
+	cairo_set_source_surface (cr, rendered_surface, x_offset, y_offset);
+	cairo_paint (cr);
+
+	cairo_destroy (cr);
+
+	/* Flush the surface to ensure all drawing is complete */
+	cairo_surface_flush (target_surface);
+
+	/* Export to PNG for testing/debugging */
+	static gint render_counter = 0;
+	const gchar *home = g_getenv ("HOME");
+	gchar *png_filename = g_strdup_printf ("%s/papers-render-%d.png", home ? home : "/tmp", render_counter++);
+	g_debug ("  Attempting to export PNG to: %s", png_filename);
+	if (write_surface_to_png (target_surface, png_filename)) {
+		g_debug ("  Exported rendered page to: %s", png_filename);
+	} else {
+		g_debug ("  Failed to export PNG to: %s", png_filename);
+	}
+	g_free (png_filename);
+
+	/* Clean up temporary surface and render context */
+	cairo_surface_destroy (rendered_surface);
 	g_object_unref (rc);
 	g_object_unref (page);
 
-	if (memfd < 0) {
-		g_debug ("  Failed to create shared memory");
-		g_dbus_method_invocation_return_error (invocation,
-		                                       G_DBUS_ERROR,
-		                                       G_DBUS_ERROR_FAILED,
-		                                       "Failed to create shared memory");
-		return TRUE;
-	}
+	/* Get surface properties for return values */
+	gint width = cairo_image_surface_get_width (target_surface);
+	gint height = cairo_image_surface_get_height (target_surface);
+	gint format = cairo_image_surface_get_format (target_surface);
+
+	/* Destroy the target surface - shared memory remains accessible via fd */
+	cairo_surface_destroy (target_surface);
 
 	/* Create UnixFDList and add our fd */
 	GUnixFDList *fd_list = g_unix_fd_list_new ();
 	GError *error = NULL;
 	gint fd_index = g_unix_fd_list_append (fd_list, memfd, &error);
-	close (memfd); /* Close our copy, the fd_list now owns it */
+	close (memfd); /* Close our copy after adding to fd_list */
 
 	if (error) {
 		g_debug ("  Failed to add fd to list: %s", error->message);

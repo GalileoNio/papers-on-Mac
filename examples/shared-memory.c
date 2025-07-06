@@ -6,150 +6,177 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-gint
-create_shared_memory_from_surface (cairo_surface_t *surface,
-                                   gint *width,
-                                   gint *height,
-                                   gint *stride,
-                                   gint *format,
-                                   guint64 *data_size)
+/* User data key for cleanup callback */
+static cairo_user_data_key_t shared_memory_key;
+
+/* Cleanup function called when Cairo surface is destroyed */
+static void
+shared_memory_cleanup (void *data)
 {
-	g_return_val_if_fail (surface != NULL, -1);
-	g_return_val_if_fail (width != NULL, -1);
-	g_return_val_if_fail (height != NULL, -1);
-	g_return_val_if_fail (stride != NULL, -1);
-	g_return_val_if_fail (format != NULL, -1);
-	g_return_val_if_fail (data_size != NULL, -1);
+	struct {
+		gpointer mapped;
+		guint64 size;
+		gint memfd;
+		gboolean should_close_fd;
+	} *cleanup_data = data;
 
-	/* Get surface properties */
-	*width = cairo_image_surface_get_width (surface);
-	*height = cairo_image_surface_get_height (surface);
-	*stride = cairo_image_surface_get_stride (surface);
-	*format = cairo_image_surface_get_format (surface);
-
-	/* Calculate total size needed */
-	guint64 image_data_size = *stride * *height;
-	*data_size = sizeof (SharedMemoryHeader) + image_data_size;
-
-	g_debug ("Creating shared memory: %dx%d, stride=%d, format=%d, total_size=%lu",
-	         *width, *height, *stride, *format, *data_size);
-
-	/* Create anonymous file descriptor */
-	gint memfd = memfd_create ("papers-render", MFD_CLOEXEC);
-	if (memfd == -1) {
-		g_warning ("Failed to create memfd: %s", strerror (errno));
-		return -1;
-	}
-
-	/* Set file size */
-	if (ftruncate (memfd, *data_size) == -1) {
-		g_warning ("Failed to set memfd size: %s", strerror (errno));
-		close (memfd);
-		return -1;
-	}
-
-	/* Map memory */
-	gpointer mapped = mmap (NULL, *data_size, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, 0);
-	if (mapped == MAP_FAILED) {
-		g_warning ("Failed to map memfd: %s", strerror (errno));
-		close (memfd);
-		return -1;
-	}
-
-	/* Write header */
-	SharedMemoryHeader *header = (SharedMemoryHeader *) mapped;
-	header->width = *width;
-	header->height = *height;
-	header->stride = *stride;
-	header->format = *format;
-	header->data_size = *data_size;
-	memset (header->reserved, 0, sizeof (header->reserved));
-
-	/* Copy surface data */
-	const guchar *surface_data = cairo_image_surface_get_data (surface);
-	if (surface_data) {
-		memcpy ((guchar *) mapped + sizeof (SharedMemoryHeader), surface_data, image_data_size);
-		g_debug ("Copied %lu bytes of surface data to shared memory", image_data_size);
-
-		/* DEBUG: Write the surface to a PNG file for inspection */
-		const char *debug_png = "./debug_shared_memory_surface.png";
-		cairo_status_t status = cairo_surface_write_to_png (surface, debug_png);
-		if (status == CAIRO_STATUS_SUCCESS) {
-			g_debug ("Wrote debug PNG to %s", debug_png);
-		} else {
-			g_debug ("Failed to write debug PNG: %s", cairo_status_to_string (status));
+	if (cleanup_data) {
+		if (cleanup_data->mapped && cleanup_data->mapped != MAP_FAILED) {
+			munmap (cleanup_data->mapped, cleanup_data->size);
 		}
-	} else {
-		g_warning ("Failed to get surface data");
-		munmap (mapped, *data_size);
-		close (memfd);
-		return -1;
+		if (cleanup_data->should_close_fd && cleanup_data->memfd >= 0) {
+			close (cleanup_data->memfd);
+		}
+		g_free (cleanup_data);
 	}
-
-	/* Unmap memory (keep file descriptor open for passing) */
-	munmap (mapped, *data_size);
-
-	g_debug ("Successfully created shared memory fd=%d", memfd);
-	return memfd;
 }
 
 cairo_surface_t *
-read_surface_from_shared_memory (gint memfd,
-                                 gint width,
-                                 gint height,
-                                 gint stride,
-                                 gint format,
-                                 guint64 data_size)
+create_surface_from_shared_memory (gint memfd, /* -1 to create new, >=0 to use existing */
+                                   gint width,
+                                   gint height,
+                                   cairo_format_t format,
+                                   gint *out_memfd, /* receives new fd if memfd was -1 */
+                                   gint *out_stride,
+                                   guint64 *out_data_size)
 {
-	g_return_val_if_fail (memfd >= 0, NULL);
 	g_return_val_if_fail (width > 0, NULL);
 	g_return_val_if_fail (height > 0, NULL);
-	g_return_val_if_fail (stride > 0, NULL);
-	g_return_val_if_fail (data_size > sizeof (SharedMemoryHeader), NULL);
 
-	g_debug ("Reading surface from shared memory: fd=%d, %dx%d, stride=%d, format=%d, size=%lu",
-	         memfd, width, height, stride, format, data_size);
-
-	/* Map memory */
-	gpointer mapped = mmap (NULL, data_size, PROT_READ, MAP_SHARED, memfd, 0);
-	if (mapped == MAP_FAILED) {
-		g_warning ("Failed to map shared memory: %s", strerror (errno));
+	gint stride = cairo_format_stride_for_width (format, width);
+	if (stride <= 0) {
+		g_warning ("Invalid stride calculated for format %d and width %d", format, width);
 		return NULL;
 	}
 
-	/* Verify header */
-	SharedMemoryHeader *header = (SharedMemoryHeader *) mapped;
-	if (header->width != width || header->height != height ||
-	    header->stride != stride || header->format != format ||
-	    header->data_size != data_size) {
-		g_warning ("Shared memory header mismatch");
-		munmap (mapped, data_size);
-		return NULL;
-	}
-
-	/* Create Cairo surface with copied data */
 	guint64 image_data_size = stride * height;
-	guchar *image_data = g_malloc (image_data_size);
-	memcpy (image_data, (guchar *) mapped + sizeof (SharedMemoryHeader), image_data_size);
+	guint64 total_size = sizeof (SharedMemoryHeader) + image_data_size;
 
+	gint fd_to_use;
+	gpointer mapped;
+	gboolean is_new_fd = (memfd == -1);
+
+	if (is_new_fd) {
+		/* Server side: create new shared memory */
+		g_debug ("Creating new shared memory: %dx%d, stride=%d, format=%d, total_size=%lu",
+		         width, height, stride, format, total_size);
+
+		/* Create anonymous file descriptor */
+		fd_to_use = memfd_create ("papers-render", MFD_CLOEXEC);
+		if (fd_to_use == -1) {
+			g_warning ("Failed to create memfd: %s", strerror (errno));
+			return NULL;
+		}
+
+		/* Set file size */
+		if (ftruncate (fd_to_use, total_size) == -1) {
+			g_warning ("Failed to set memfd size: %s", strerror (errno));
+			close (fd_to_use);
+			return NULL;
+		}
+
+		/* Map memory for read/write */
+		mapped = mmap (NULL, total_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd_to_use, 0);
+		if (mapped == MAP_FAILED) {
+			g_warning ("Failed to map memfd: %s", strerror (errno));
+			close (fd_to_use);
+			return NULL;
+		}
+
+		/* Write header */
+		SharedMemoryHeader *header = (SharedMemoryHeader *) mapped;
+		header->width = width;
+		header->height = height;
+		header->stride = stride;
+		header->format = format;
+		header->data_size = total_size;
+		memset (header->reserved, 0, sizeof (header->reserved));
+
+		/* Return the new fd to caller */
+		if (out_memfd)
+			*out_memfd = fd_to_use;
+	} else {
+		/* Client side: use existing shared memory */
+		g_debug ("Using existing shared memory: fd=%d, %dx%d, stride=%d, format=%d, size=%lu",
+		         memfd, width, height, stride, format, total_size);
+
+		fd_to_use = memfd;
+
+		/* Map memory for read-only */
+		mapped = mmap (NULL, total_size, PROT_READ, MAP_SHARED, fd_to_use, 0);
+		if (mapped == MAP_FAILED) {
+			g_warning ("Failed to map shared memory: %s", strerror (errno));
+			return NULL;
+		}
+
+		/* Verify header */
+		SharedMemoryHeader *header = (SharedMemoryHeader *) mapped;
+		if (header->width != width || header->height != height ||
+		    header->stride != stride || header->format != format ||
+		    header->data_size != total_size) {
+			g_warning ("Shared memory header mismatch: got %dx%d stride=%d fmt=%d size=%lu, expected %dx%d stride=%d fmt=%d size=%lu",
+			           header->width, header->height, header->stride, header->format, header->data_size,
+			           width, height, stride, format, total_size);
+			munmap (mapped, total_size);
+			return NULL;
+		}
+	}
+
+	/* Return calculated values to caller */
+	if (out_stride)
+		*out_stride = stride;
+	if (out_data_size)
+		*out_data_size = total_size;
+
+	/* Get pointer to image data (after header) */
+	guchar *image_data = (guchar *) mapped + sizeof (SharedMemoryHeader);
+
+	/* Create Cairo surface backed by the shared memory */
 	cairo_surface_t *surface = cairo_image_surface_create_for_data (
 	    image_data, format, width, height, stride);
 
 	if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS) {
 		g_warning ("Failed to create Cairo surface: %s",
 		           cairo_status_to_string (cairo_surface_status (surface)));
-		g_free (image_data);
-		munmap (mapped, data_size);
+		munmap (mapped, total_size);
+		if (is_new_fd)
+			close (fd_to_use);
 		return NULL;
 	}
 
-	/* Set up cleanup callback to free image data when surface is destroyed */
-	static cairo_user_data_key_t data_key;
-	cairo_surface_set_user_data (surface, &data_key, image_data, g_free);
+	/* Set up cleanup callback */
+	struct {
+		gpointer mapped;
+		guint64 size;
+		gint memfd;
+		gboolean should_close_fd;
+	} *cleanup_data = g_malloc (sizeof (*cleanup_data));
 
-	/* Unmap shared memory */
-	munmap (mapped, data_size);
+	cleanup_data->mapped = mapped;
+	cleanup_data->size = total_size;
+	cleanup_data->memfd = is_new_fd ? -1 : fd_to_use; /* Don't close new fd in cleanup */
+	cleanup_data->should_close_fd = !is_new_fd;       /* Only close fd if it wasn't created by us */
 
-	g_debug ("Successfully created Cairo surface from shared memory");
+	cairo_surface_set_user_data (surface, &shared_memory_key, cleanup_data, shared_memory_cleanup);
+
+	g_debug ("Successfully created Cairo surface with shared memory fd=%d", fd_to_use);
 	return surface;
+}
+
+/* Export Cairo surface to PNG file for testing/debugging */
+gboolean
+write_surface_to_png (cairo_surface_t *surface, const gchar *filename)
+{
+	g_return_val_if_fail (surface != NULL, FALSE);
+	g_return_val_if_fail (filename != NULL, FALSE);
+
+	cairo_status_t status = cairo_surface_write_to_png (surface, filename);
+	if (status != CAIRO_STATUS_SUCCESS) {
+		g_warning ("Failed to write surface to PNG '%s': %s",
+		           filename, cairo_status_to_string (status));
+		return FALSE;
+	}
+
+	g_debug ("Successfully wrote surface to PNG: %s", filename);
+	return TRUE;
 }
