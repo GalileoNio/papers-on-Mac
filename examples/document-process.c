@@ -17,6 +17,16 @@
 /* Forward declarations */
 static gboolean load_document (int argc, char *argv[]);
 
+/* Forward declarations for D-Bus handlers */
+static gboolean handle_get_annotations (PapersDocumentDocument *interface,
+                                        GDBusMethodInvocation *invocation,
+                                        gint page_num);
+static gboolean handle_get_page (PapersDocumentDocument *interface,
+                                 GDBusMethodInvocation *invocation,
+                                 gint page_num);
+static gboolean handle_get_npages (PapersDocumentDocument *interface,
+                                   GDBusMethodInvocation *invocation);
+
 /* Forward declarations for new page handlers */
 static gboolean handle_page_render (PapersPagePage *interface,
                                     GDBusMethodInvocation *invocation,
@@ -38,6 +48,151 @@ static gchar *custom_dbus_path = NULL; /* For sidecar processes */
 /* New globals for page objects */
 static GHashTable *page_skeletons = NULL; /* gchar *path -> PapersPagePage *skeleton */
 static gchar *document_dbus_path = NULL;  /* Base document path */
+
+/* D-Bus name ownership globals */
+static guint bus_owner_id = 0;
+static gchar *bus_name = NULL;
+static GDBusConnection *global_connection = NULL;
+
+/* D-Bus name ownership callback functions */
+static void
+on_bus_acquired (GDBusConnection *connection,
+                 const gchar *name,
+                 gpointer user_data)
+{
+	g_debug ("=== BUS ACQUIRED ===");
+	g_debug ("  Bus name: %s", name);
+	g_debug ("  Connection: %p", connection);
+	g_debug ("  Connection unique name: %s", g_dbus_connection_get_unique_name (connection));
+
+	/* Store the connection globally */
+	global_connection = g_object_ref (connection);
+
+	/* Create skeleton and connect signal handlers */
+	g_debug ("Creating D-Bus skeleton...");
+	skeleton = papers_document_document_skeleton_new ();
+
+	/* Connect D-Bus method handlers */
+	g_signal_connect (skeleton, "handle-get-annotations",
+	                  G_CALLBACK (handle_get_annotations), NULL);
+	g_signal_connect (skeleton, "handle-get-page",
+	                  G_CALLBACK (handle_get_page), NULL);
+	g_signal_connect (skeleton, "handle-get-npages",
+	                  G_CALLBACK (handle_get_npages), NULL);
+
+	/* Export the interface */
+	const gchar *export_path = custom_dbus_path ? custom_dbus_path : document_dbus_path;
+	g_debug ("Exporting D-Bus interface on path: %s", export_path);
+
+	GError *error = NULL;
+	if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
+	                                       connection,
+	                                       export_path,
+	                                       &error)) {
+		g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
+		g_error_free (error);
+		g_main_loop_quit (loop);
+		return;
+	}
+
+	g_debug ("Interface exported successfully on %s", export_path);
+
+	/* Initialize page objects after successful document export */
+	g_debug ("Initializing page objects...");
+	initialize_page_objects (connection);
+
+	g_debug ("Document process ready on path: %s", export_path);
+}
+
+static void
+on_name_acquired (GDBusConnection *connection,
+                  const gchar *name,
+                  gpointer user_data)
+{
+	g_debug ("=== NAME ACQUIRED ===");
+	g_debug ("  Bus name: %s", name);
+	g_debug ("  Connection: %p", connection);
+
+	/* Print D-Bus connection info for easy testing */
+	const gchar *object_path = custom_dbus_path ? custom_dbus_path : document_dbus_path;
+
+	/* Construct interface name dynamically based on build profile */
+	gchar *interface_name;
+#ifdef PROFILE
+	g_debug ("PROFILE is defined as: %s", PROFILE);
+	if (g_str_equal (PROFILE, ".Devel")) {
+		interface_name = g_strdup ("org.gnome.Papers.Devel.Document");
+	} else {
+		interface_name = g_strdup ("org.gnome.Papers.Document");
+	}
+#else
+	g_debug ("PROFILE is not defined");
+	interface_name = g_strdup ("org.gnome.Papers.Document");
+#endif
+
+	g_print ("=== DOCUMENT PROCESS D-BUS INFO ===\n");
+	g_print ("Bus name: %s\n", name);
+	g_print ("Object path: %s\n", object_path);
+	g_print ("Interface: %s\n", interface_name);
+	g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method %s.GetAnnotations 0\n", name, object_path, interface_name);
+	g_print ("Test get pages: gdbus call --session --dest %s --object-path %s --method %s.GetNPages\n", name, object_path, interface_name);
+	g_print ("Test get page: gdbus call --session --dest %s --object-path %s --method %s.GetPage 0\n", name, object_path, interface_name);
+	g_print ("===================================\n");
+
+	g_free (interface_name);
+
+	g_debug ("Document process is ready and available via well-known name: %s", name);
+}
+
+static void
+on_name_lost (GDBusConnection *connection,
+              const gchar *name,
+              gpointer user_data)
+{
+	g_debug ("=== NAME LOST ===");
+	g_debug ("  Bus name: %s", name);
+	g_debug ("  Connection: %p", connection);
+
+	if (connection == NULL) {
+		g_debug ("ERROR: Failed to connect to D-Bus");
+	} else {
+		g_debug ("WARNING: Lost ownership of bus name: %s", name);
+	}
+
+	/* Quit the main loop */
+	if (loop) {
+		g_debug ("Quitting main loop due to name loss");
+		g_main_loop_quit (loop);
+	}
+}
+
+/* Generate a well-known bus name for the document process */
+static gchar *
+generate_bus_name (guint process_id)
+{
+	gchar *name;
+
+	/* Use getpid() as fallback if process_id is 0 */
+	if (process_id == 0) {
+		process_id = getpid ();
+		g_debug ("Using fallback process ID: %u", process_id);
+	}
+
+#ifdef PROFILE
+	g_debug ("PROFILE is defined as: %s", PROFILE);
+	if (g_str_equal (PROFILE, ".Devel")) {
+		name = g_strdup_printf ("org.gnome.Papers.Devel.Doc%u", process_id);
+	} else {
+		name = g_strdup_printf ("org.gnome.Papers.Doc%u", process_id);
+	}
+#else
+	g_debug ("PROFILE is not defined");
+	name = g_strdup_printf ("org.gnome.Papers.Doc%u", process_id);
+#endif
+
+	g_debug ("Generated bus name: %s", name);
+	return name;
+}
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
@@ -308,9 +463,6 @@ initialize_page_objects (GDBusConnection *connection)
 int
 main (int argc, char *argv[])
 {
-	GDBusConnection *connection;
-	GError *error = NULL;
-
 	/* Parse arguments and log process info */
 	ProcessArgs *args = process_utils_parse_args (argc, argv);
 	guint process_id = args ? args->process_id : 0;
@@ -343,82 +495,23 @@ main (int argc, char *argv[])
 	}
 	g_debug ("Document loading completed");
 
-	/* Get session bus */
-	g_debug ("Getting session bus...");
-	connection = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, &error);
-	if (error) {
-		g_debug ("ERROR: Failed to get session bus: %s", error->message);
-		g_error_free (error);
-		return 1;
-	}
-	g_debug ("Session bus connection: %p", connection);
-	g_debug ("Connection unique name: %s",
-	         g_dbus_connection_get_unique_name (connection));
+	/* Generate bus name for this document process */
+	g_debug ("Generating bus name for process ID: %u", process_id);
+	bus_name = generate_bus_name (process_id);
 
-	/* Print D-Bus connection info for easy testing */
-	if (custom_dbus_path) {
-		const gchar *bus_name = g_dbus_connection_get_unique_name (connection);
-		const gchar *object_path = custom_dbus_path;
+	/* Own the bus name */
+	g_debug ("Owning bus name: %s", bus_name);
+	bus_owner_id = g_bus_own_name (G_BUS_TYPE_SESSION,
+	                               bus_name,
+	                               G_BUS_NAME_OWNER_FLAGS_NONE,
+	                               on_bus_acquired,
+	                               on_name_acquired,
+	                               on_name_lost,
+	                               NULL,
+	                               NULL);
 
-		/* Construct interface name dynamically based on build profile */
-		gchar *interface_name;
-#ifdef PROFILE
-		g_debug ("PROFILE is defined as: %s", PROFILE);
-		if (g_str_equal (PROFILE, ".Devel")) {
-			interface_name = g_strdup ("org.gnome.Papers.Devel.Document");
-		} else {
-			interface_name = g_strdup ("org.gnome.Papers.Document");
-		}
-#else
-		g_debug ("PROFILE is not defined");
-		interface_name = g_strdup ("org.gnome.Papers.Document");
-#endif
-
-		g_print ("=== SIDECAR D-BUS INFO ===\n");
-		g_print ("Bus name: %s\n", bus_name);
-		g_print ("Object path: %s\n", object_path);
-		g_print ("Interface: %s\n", interface_name);
-		g_print ("Test annotations: gdbus call --session --dest %s --object-path %s --method %s.GetAnnotations 0\n", bus_name, object_path, interface_name);
-
-		g_free (interface_name);
-	}
-
-	if (custom_dbus_path) {
-		g_print ("========================\n");
-	}
-
-	/* Create skeleton and connect signal handlers */
-	g_debug ("Creating D-Bus skeleton...");
-	skeleton = papers_document_document_skeleton_new ();
-
-	/* Connect D-Bus method handlers */
-	g_signal_connect (skeleton, "handle-get-annotations",
-	                  G_CALLBACK (handle_get_annotations), NULL);
-	g_signal_connect (skeleton, "handle-get-page",
-	                  G_CALLBACK (handle_get_page), NULL);
-	g_signal_connect (skeleton, "handle-get-npages",
-	                  G_CALLBACK (handle_get_npages), NULL);
-
-	/* Export the interface */
-	const gchar *export_path = custom_dbus_path ? custom_dbus_path : document_dbus_path;
-	g_debug ("Exporting D-Bus interface on path: %s", export_path);
-
-	if (!g_dbus_interface_skeleton_export (G_DBUS_INTERFACE_SKELETON (skeleton),
-	                                       connection,
-	                                       export_path,
-	                                       &error)) {
-		g_debug ("ERROR: Failed to export interface on %s: %s", export_path, error->message);
-		g_error_free (error);
-		return 1;
-	}
-
-	g_debug ("Interface exported successfully on %s", export_path);
-
-	/* Initialize page objects after successful document export */
-	g_debug ("Initializing page objects...");
-	initialize_page_objects (connection);
-
-	g_debug ("Running as document process on path: %s", export_path);
+	g_debug ("Bus owner ID: %u", bus_owner_id);
+	g_debug ("Running as document process with bus name: %s", bus_name);
 	g_debug ("Document process will handle operations and wait for requests");
 
 	/* Run main loop to handle D-Bus method calls */
@@ -430,17 +523,24 @@ main (int argc, char *argv[])
 
 	/* Cleanup */
 	g_debug ("Cleaning up...");
+	if (bus_owner_id > 0) {
+		g_debug ("Releasing bus name ownership");
+		g_bus_unown_name (bus_owner_id);
+	}
 	if (skeleton)
 		g_object_unref (skeleton);
 	if (page_skeletons)
 		g_hash_table_unref (page_skeletons);
-	g_object_unref (connection);
+	if (global_connection)
+		g_object_unref (global_connection);
 	if (global_document)
 		g_object_unref (global_document);
 	if (custom_dbus_path)
 		g_free (custom_dbus_path);
 	if (document_dbus_path)
 		g_free (document_dbus_path);
+	if (bus_name)
+		g_free (bus_name);
 	g_free (document_path);
 	process_utils_cleanup_main_loop (loop);
 
