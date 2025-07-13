@@ -12,5 +12,9 @@
       <arg type="i" name="format" direction="out"/>
       <arg type="t" name="data_size" direction="out"/>
     </method>
+    <method name="GetPageSize">
+      <arg type="d" name="width" direction="out"/>
+      <arg type="d" name="height" direction="out"/>
+    </method>
   </interface>
 </node>

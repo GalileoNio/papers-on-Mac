@@ -33,6 +33,9 @@ static gboolean handle_page_render (PapersPagePage *interface,
                                     gint target_width,
                                     gint target_height,
                                     gpointer user_data);
+static gboolean handle_page_get_size (PapersPagePage *interface,
+                                      GDBusMethodInvocation *invocation,
+                                      gpointer user_data);
 
 /* Forward declarations for page management functions */
 static gchar *create_page_path (gint page_num);
@@ -423,6 +426,11 @@ create_page_skeleton (gint page_num)
 	                  G_CALLBACK (handle_page_render),
 	                  GINT_TO_POINTER (page_num));
 
+	/* Connect the GetPageSize method handler */
+	g_signal_connect (page_skeleton, "handle-get-page-size",
+	                  G_CALLBACK (handle_page_get_size),
+	                  GINT_TO_POINTER (page_num));
+
 	return page_skeleton;
 }
 
@@ -788,5 +796,49 @@ handle_page_render (PapersPagePage *interface,
 	g_debug ("  Successfully returned rendered page via shared memory: %dx%d, stride=%d, format=%d, size=%lu",
 	         width, height, stride, format, data_size);
 	g_debug ("=== END PAGE RENDER HANDLER ===");
+	return TRUE;
+}
+
+/* D-Bus handler for Page GetPageSize method */
+static gboolean
+handle_page_get_size (PapersPagePage *interface,
+                      GDBusMethodInvocation *invocation,
+                      gpointer user_data)
+{
+	gint page_num = GPOINTER_TO_INT (user_data);
+
+	g_debug ("=== PAGE GET SIZE HANDLER ===");
+	g_debug ("  Page number: %d", page_num);
+
+	if (!global_document) {
+		g_debug ("  No document loaded, returning error");
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_FAILED,
+		                                       "No document loaded");
+		return TRUE;
+	}
+
+	gint n_pages = pps_document_get_n_pages (global_document);
+	if (page_num >= n_pages || page_num < 0) {
+		g_debug ("  Invalid page number, returning error");
+		g_dbus_method_invocation_return_error (invocation,
+		                                       G_DBUS_ERROR,
+		                                       G_DBUS_ERROR_INVALID_ARGS,
+		                                       "Invalid page number: %d (document has %d pages)",
+		                                       page_num, n_pages);
+		return TRUE;
+	}
+
+	/* Get page size using the Papers document API */
+	gdouble width, height;
+	pps_document_get_page_size (global_document, page_num, &width, &height);
+
+	g_debug ("  Page %d size: %.2f x %.2f points", page_num, width, height);
+
+	/* Complete the D-Bus method call with the page dimensions */
+	papers_page_page_complete_get_page_size (interface, invocation, width, height);
+
+	g_debug ("=== END PAGE GET SIZE HANDLER ===");
 	return TRUE;
 }
