@@ -921,7 +921,7 @@ generate_dbus_path_for_document (guint process_id)
 }
 
 /* Test function to spawn sidecar process with bubblewrap for document loading */
-static void
+static gchar *
 _pps_spawn_sidecar_process (const char *document_uri)
 {
 	pid_t pid;
@@ -938,11 +938,11 @@ _pps_spawn_sidecar_process (const char *document_uri)
 
 		if (!document_path) {
 			g_debug ("Could not convert URI to local path, skipping sidecar spawn");
-			return;
+			return NULL;
 		}
 	} else {
 		g_debug ("URI is not a local file, skipping sidecar spawn");
-		return;
+		return NULL;
 	}
 
 	/* Increment the static counter and generate D-Bus path */
@@ -958,7 +958,7 @@ _pps_spawn_sidecar_process (const char *document_uri)
 		g_free (document_process_path);
 		g_free (document_path);
 		g_free (dbus_path);
-		return;
+		return NULL;
 	}
 
 	g_debug ("Found document-process at: %s", document_process_path);
@@ -993,16 +993,27 @@ _pps_spawn_sidecar_process (const char *document_uri)
 
 		/* Register the process for tracking and monitoring */
 		register_document_process (document_uri, dbus_path, pid);
+
+		/* Return the D-Bus path for proxy creation */
+		gchar *result_path = g_strdup (dbus_path);
+
+		g_free (process_id_str);
+		g_free (document_process_path);
+		g_free (document_path);
+		g_free (dbus_path);
+
+		return result_path;
 	} else {
 		g_debug ("ERROR: Failed to spawn sidecar process: %s", spawn_error->message);
 		g_error_free (spawn_error);
+
+		g_free (process_id_str);
+		g_free (document_process_path);
+		g_free (document_path);
+		g_free (dbus_path);
+
+		return NULL;
 	}
-
-	g_free (process_id_str);
-
-	g_free (document_process_path);
-	g_free (document_path);
-	g_free (dbus_path);
 }
 
 static void
@@ -1079,7 +1090,15 @@ pps_job_load_run (PpsJob *job)
 		/* Test: spawn sidecar process with same document if enabled */
 		if (g_getenv ("PPS_ENABLE_SIDECAR_LOADING") != NULL && priv->uri) {
 			g_debug ("PPS_ENABLE_SIDECAR_LOADING set, spawning sidecar for: %s", priv->uri);
-			_pps_spawn_sidecar_process (priv->uri);
+			gchar *document_dbus_path = _pps_spawn_sidecar_process (priv->uri);
+
+			if (document_dbus_path) {
+				g_debug ("Sidecar spawned successfully, D-Bus path: %s", document_dbus_path);
+				/* TODO: Create PpsDocumentProxy using document_dbus_path */
+				g_free (document_dbus_path);
+			} else {
+				g_debug ("Failed to spawn sidecar process");
+			}
 		}
 
 		pps_job_succeeded (job);
