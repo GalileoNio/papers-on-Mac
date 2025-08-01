@@ -212,3 +212,6 @@ if gobject_introspection_dep.found()
 endif
 
 subdir('backend')
+
+# Sandbox examples
+subdir('sandbox')

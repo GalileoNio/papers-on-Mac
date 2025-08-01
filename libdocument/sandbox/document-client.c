@@ -30,7 +30,7 @@ static void page_render_callback (GObject *source_object,
 /* Global variables */
 static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
-static PapersDocumentDocument *document_proxy = NULL;
+static PpsSandboxedDocument *document_proxy = NULL;
 static const gchar *target_bus_name = NULL;
 
 /* Callback for GetNPages async call */
@@ -40,10 +40,10 @@ get_npages_callback (GObject *source_object,
                      gpointer user_data)
 {
 	GError *error = NULL;
-	PapersDocumentDocument *proxy = PAPERS_DOCUMENT_DOCUMENT (source_object);
+	PpsSandboxedDocument *proxy = PPS_SANDBOXED_DOCUMENT (source_object);
 	gint npages;
 
-	if (!papers_document_document_call_get_npages_finish (
+	if (!pps_sandboxed_document_call_get_npages_finish (
 		proxy, &npages, result, &error)) {
 		g_debug ("GetNPages failed: %s", error->message);
 		g_error_free (error);
@@ -62,7 +62,7 @@ get_npages_callback (GObject *source_object,
 
 	/* Now test GetPage for page 0 */
 	g_debug ("--- Testing GetPage(0) ---");
-	papers_document_document_call_get_page (
+	pps_sandboxed_document_call_get_page (
 	    proxy, 0, NULL, (GAsyncReadyCallback) get_page_callback, user_data);
 }
 
@@ -73,10 +73,10 @@ get_page_callback (GObject *source_object,
                    gpointer user_data)
 {
 	GError *error = NULL;
-	PapersDocumentDocument *proxy = PAPERS_DOCUMENT_DOCUMENT (source_object);
+	PpsSandboxedDocument *proxy = PPS_SANDBOXED_DOCUMENT (source_object);
 	gchar *page_path = NULL;
 
-	if (!papers_document_document_call_get_page_finish (
+	if (!pps_sandboxed_document_call_get_page_finish (
 		proxy, &page_path, result, &error)) {
 		g_debug ("GetPage failed: %s", error->message);
 		g_error_free (error);
@@ -95,7 +95,7 @@ get_page_callback (GObject *source_object,
 
 	/* Now create a page proxy and test Render */
 	g_debug ("--- Testing Page.Render ---");
-	PapersPagePage *page_proxy = papers_page_page_proxy_new_sync (
+	PpsSandboxedPage *page_proxy = pps_sandboxed_page_proxy_new_sync (
 	    test_connection,
 	    G_DBUS_PROXY_FLAGS_NONE,
 	    target_bus_name,
@@ -114,7 +114,7 @@ get_page_callback (GObject *source_object,
 	g_debug ("Created page proxy successfully");
 
 	/* Call Render method on the page */
-	papers_page_page_call_render (
+	pps_sandboxed_page_call_render (
 	    page_proxy, 800, 600, NULL, (GAsyncReadyCallback) page_render_callback, page_proxy);
 
 	g_free (page_path);
@@ -127,12 +127,12 @@ page_render_callback (GObject *source_object,
                       gpointer user_data)
 {
 	GError *error = NULL;
-	PapersPagePage *page_proxy = PAPERS_PAGE_PAGE (source_object);
+	PpsSandboxedPage *page_proxy = PPS_SANDBOXED_PAGE (source_object);
 	GVariant *memfd_variant = NULL;
 	gint width, height, stride, format;
 	guint64 data_size;
 
-	if (!papers_page_page_call_render_finish (
+	if (!pps_sandboxed_page_call_render_finish (
 		page_proxy, &memfd_variant, &width, &height, &stride, &format, &data_size, result, &error)) {
 		g_debug ("Page.Render failed: %s", error->message);
 		g_error_free (error);
@@ -183,7 +183,7 @@ test_proxy_calls (gpointer user_data)
 	g_debug ("--- Testing GetNPages ---");
 
 	/* Test GetNPages asynchronously using the proxy */
-	papers_document_document_call_get_npages (
+	pps_sandboxed_document_call_get_npages (
 	    document_proxy, NULL, (GAsyncReadyCallback) get_npages_callback, user_data);
 }
 
@@ -264,7 +264,7 @@ main (int argc, char *argv[])
 	}
 
 	g_debug ("Connecting to target bus name: %s", target_bus_name);
-	document_proxy = papers_document_document_proxy_new_sync (
+	document_proxy = pps_sandboxed_document_proxy_new_sync (
 	    connection,
 	    G_DBUS_PROXY_FLAGS_NONE,
 	    target_bus_name,

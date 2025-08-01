@@ -26,7 +26,7 @@ page_xml = configure_file(
 papers_document_dbus_sources = gnome.gdbus_codegen('papers-document-dbus',
   sources: document_xml,
   interface_prefix: '@0@.'.format(app_id),
-  namespace: 'PapersDocument',
+  namespace: 'PpsSandboxed',
   autocleanup: 'all',
   extra_args: ['--pragma-once']
 )
@@ -35,7 +35,7 @@ papers_document_dbus_sources = gnome.gdbus_codegen('papers-document-dbus',
 papers_page_dbus_sources = gnome.gdbus_codegen('papers-page-dbus',
   sources: page_xml,
   interface_prefix: '@0@.'.format(app_id),
-  namespace: 'PapersPage',
+  namespace: 'PpsSandboxed',
   autocleanup: 'all',
   extra_args: ['--pragma-once']
 )
@@ -59,7 +59,7 @@ document_client = executable('document-client',
   ],
   c_args: cflags,
   include_directories: [
-    include_directories('..'),  # Include build root for config.h
+    include_directories('../..'),  # Include build root for config.h
   ],
   install: true
 )
@@ -78,7 +78,7 @@ document_process = executable('document-process',
   ],
   c_args: cflags,
   include_directories: [
-    include_directories('..'),  # Include build root for config.h
+    include_directories('../..'),  # Include build root for config.h
   ],
   install: true,
   install_dir: get_option('libexecdir')
@@ -100,7 +100,7 @@ simple_viewer = executable('simple-viewer',
   ],
   c_args: cflags,
   include_directories: [
-    include_directories('..'),  # Include build root for config.h
+    include_directories('../..'),  # Include build root for config.h
   ],
   install: true
 )

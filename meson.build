@@ -364,9 +364,6 @@ if enable_file_tests
   subdir('libview/tests')
 endif
 
-# *** Examples ***
-subdir('examples')
-
 
 summary({'Build type'                 : get_option('buildtype'),
          'Application ID'             : app_id,

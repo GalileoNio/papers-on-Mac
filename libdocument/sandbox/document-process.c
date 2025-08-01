@@ -12,44 +12,46 @@
 #include <pps-document.h>
 #include <pps-init.h>
 #include <pps-render-context.h>
+#include <signal.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 /* Forward declarations */
 static gboolean load_document (int argc, char *argv[]);
 
 /* Forward declarations for D-Bus handlers */
-static gboolean handle_get_annotations (PapersDocumentDocument *interface,
+static gboolean handle_get_annotations (PpsSandboxedDocument *interface,
                                         GDBusMethodInvocation *invocation,
                                         gint page_num);
-static gboolean handle_get_page (PapersDocumentDocument *interface,
+static gboolean handle_get_page (PpsSandboxedDocument *interface,
                                  GDBusMethodInvocation *invocation,
                                  gint page_num);
-static gboolean handle_get_npages (PapersDocumentDocument *interface,
+static gboolean handle_get_npages (PpsSandboxedDocument *interface,
                                    GDBusMethodInvocation *invocation);
 
 /* Forward declarations for new page handlers */
-static gboolean handle_page_render (PapersPagePage *interface,
+static gboolean handle_page_render (PpsSandboxedPage *interface,
                                     GDBusMethodInvocation *invocation,
                                     gint target_width,
                                     gint target_height,
                                     gpointer user_data);
-static gboolean handle_page_get_size (PapersPagePage *interface,
+static gboolean handle_page_get_size (PpsSandboxedPage *interface,
                                       GDBusMethodInvocation *invocation,
                                       gpointer user_data);
 
 /* Forward declarations for page management functions */
 static gchar *create_page_path (gint page_num);
-static PapersPagePage *create_page_skeleton (gint page_num);
+static PpsSandboxedPage *create_page_skeleton (gint page_num);
 static void initialize_page_objects (GDBusConnection *connection);
 
 /* Global variables */
 static PpsDocument *global_document = NULL;
 static GMainLoop *loop = NULL;
-static PapersDocumentDocument *skeleton = NULL;
+static PpsSandboxedDocument *skeleton = NULL;
 static gchar *custom_dbus_path = NULL; /* For sidecar processes */
 
 /* New globals for page objects */
-static GHashTable *page_skeletons = NULL; /* gchar *path -> PapersPagePage *skeleton */
+static GHashTable *page_skeletons = NULL; /* gchar *path -> PpsSandboxedPage *skeleton */
 static gchar *document_dbus_path = NULL;  /* Base document path */
 
 /* D-Bus name ownership globals */
@@ -73,7 +75,7 @@ on_bus_acquired (GDBusConnection *connection,
 
 	/* Create skeleton and connect signal handlers */
 	g_debug ("Creating D-Bus skeleton...");
-	skeleton = papers_document_document_skeleton_new ();
+	skeleton = pps_sandboxed_document_skeleton_new ();
 
 	/* Connect D-Bus method handlers */
 	g_signal_connect (skeleton, "handle-get-annotations",
@@ -199,7 +201,7 @@ generate_bus_name (guint process_id)
 
 /* D-Bus method handlers using generated skeleton */
 static gboolean
-handle_get_annotations (PapersDocumentDocument *interface,
+handle_get_annotations (PpsSandboxedDocument *interface,
                         GDBusMethodInvocation *invocation,
                         gint page_num)
 {
@@ -216,7 +218,7 @@ handle_get_annotations (PapersDocumentDocument *interface,
 			"Test annotation 3: gdbus_codegen working correctly",
 			NULL
 		};
-		papers_document_document_complete_get_annotations (interface, invocation, test_annotations);
+		pps_sandboxed_document_complete_get_annotations (interface, invocation, test_annotations);
 		g_debug ("  Returned 3 test annotations for page %d", page_num);
 		return TRUE;
 	}
@@ -237,7 +239,7 @@ handle_get_annotations (PapersDocumentDocument *interface,
 	if (!PPS_IS_DOCUMENT_ANNOTATIONS (global_document)) {
 		g_debug ("  Document doesn't support annotations, returning empty list");
 		const gchar *empty_annotations[] = { NULL };
-		papers_document_document_complete_get_annotations (interface, invocation, empty_annotations);
+		pps_sandboxed_document_complete_get_annotations (interface, invocation, empty_annotations);
 		return TRUE;
 	}
 
@@ -277,8 +279,8 @@ handle_get_annotations (PapersDocumentDocument *interface,
 
 	g_debug ("  Returning %d real annotations for page %d", i, page_num);
 
-	papers_document_document_complete_get_annotations (interface, invocation,
-	                                                   (const gchar *const *) annotation_strings);
+	pps_sandboxed_document_complete_get_annotations (interface, invocation,
+	                                                 (const gchar *const *) annotation_strings);
 
 	/* Cleanup */
 	g_strfreev (annotation_strings);
@@ -291,7 +293,7 @@ handle_get_annotations (PapersDocumentDocument *interface,
 
 /* D-Bus handler for GetPage method */
 static gboolean
-handle_get_page (PapersDocumentDocument *interface,
+handle_get_page (PpsSandboxedDocument *interface,
                  GDBusMethodInvocation *invocation,
                  gint page_num)
 {
@@ -319,7 +321,7 @@ handle_get_page (PapersDocumentDocument *interface,
 	gchar *page_path = create_page_path (page_num);
 	g_debug ("  Returning page path: %s", page_path);
 
-	papers_document_document_complete_get_page (interface, invocation, page_path);
+	pps_sandboxed_document_complete_get_page (interface, invocation, page_path);
 
 	g_free (page_path);
 	return TRUE;
@@ -327,7 +329,7 @@ handle_get_page (PapersDocumentDocument *interface,
 
 /* D-Bus handler for GetNPages method */
 static gboolean
-handle_get_npages (PapersDocumentDocument *interface,
+handle_get_npages (PpsSandboxedDocument *interface,
                    GDBusMethodInvocation *invocation)
 {
 	g_debug ("=== GET N PAGES HANDLER ===");
@@ -343,7 +345,7 @@ handle_get_npages (PapersDocumentDocument *interface,
 	gint n_pages = pps_document_get_n_pages (global_document);
 	g_debug ("  Document has %d pages", n_pages);
 
-	papers_document_document_complete_get_npages (interface, invocation, n_pages);
+	pps_sandboxed_document_complete_get_npages (interface, invocation, n_pages);
 
 	return TRUE;
 }
@@ -401,13 +403,6 @@ load_document (int argc, char *argv[])
 	return TRUE;
 }
 
-/* New forward declarations for page handlers */
-static gboolean handle_page_render (PapersPagePage *interface,
-                                    GDBusMethodInvocation *invocation,
-                                    gint target_width,
-                                    gint target_height,
-                                    gpointer user_data);
-
 /* Create D-Bus path for a page */
 static gchar *
 create_page_path (gint page_num)
@@ -416,10 +411,10 @@ create_page_path (gint page_num)
 }
 
 /* Create page skeleton for given page number */
-static PapersPagePage *
+static PpsSandboxedPage *
 create_page_skeleton (gint page_num)
 {
-	PapersPagePage *page_skeleton = papers_page_page_skeleton_new ();
+	PpsSandboxedPage *page_skeleton = pps_sandboxed_page_skeleton_new ();
 
 	/* Connect the Render method handler */
 	g_signal_connect (page_skeleton, "handle-render",
@@ -450,7 +445,7 @@ initialize_page_objects (GDBusConnection *connection)
 
 	for (gint i = 0; i < n_pages; i++) {
 		gchar *page_path = create_page_path (i);
-		PapersPagePage *page_skeleton = create_page_skeleton (i);
+		PpsSandboxedPage *page_skeleton = create_page_skeleton (i);
 
 		/* Export the page object on D-Bus */
 		GError *error = NULL;
@@ -558,7 +553,7 @@ main (int argc, char *argv[])
 
 /* D-Bus handler for Page Render method */
 static gboolean
-handle_page_render (PapersPagePage *interface,
+handle_page_render (PpsSandboxedPage *interface,
                     GDBusMethodInvocation *invocation,
                     gint target_width,
                     gint target_height,
@@ -801,7 +796,7 @@ handle_page_render (PapersPagePage *interface,
 
 /* D-Bus handler for Page GetPageSize method */
 static gboolean
-handle_page_get_size (PapersPagePage *interface,
+handle_page_get_size (PpsSandboxedPage *interface,
                       GDBusMethodInvocation *invocation,
                       gpointer user_data)
 {
@@ -837,7 +832,7 @@ handle_page_get_size (PapersPagePage *interface,
 	g_debug ("  Page %d size: %.2f x %.2f points", page_num, width, height);
 
 	/* Complete the D-Bus method call with the page dimensions */
-	papers_page_page_complete_get_page_size (interface, invocation, width, height);
+	pps_sandboxed_page_complete_get_page_size (interface, invocation, width, height);
 
 	g_debug ("=== END PAGE GET SIZE HANDLER ===");
 	return TRUE;

@@ -34,7 +34,7 @@ typedef struct {
 	pid_t sidecar_pid;
 	guint process_id;
 	gchar *bus_name;
-	PapersDocumentDocument *document_proxy;
+	PpsSandboxedDocument *document_proxy;
 	gint total_pages;
 	gint current_page;
 	gint render_width;
@@ -329,7 +329,7 @@ on_document_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_da
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
 
-	state->document_proxy = papers_document_document_proxy_new_finish (result, &error);
+	state->document_proxy = pps_sandboxed_document_proxy_new_finish (result, &error);
 
 	if (error) {
 		g_printerr ("Error: Failed to create document proxy: %s\n", error->message);
@@ -340,7 +340,7 @@ on_document_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_da
 	g_debug ("Document proxy created successfully");
 
 	/* Get the total number of pages */
-	papers_document_document_call_get_npages (
+	pps_sandboxed_document_call_get_npages (
 	    state->document_proxy, NULL, on_get_npages_ready, state);
 }
 
@@ -350,7 +350,7 @@ on_get_npages_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
 
-	if (!papers_document_document_call_get_npages_finish (
+	if (!pps_sandboxed_document_call_get_npages_finish (
 		state->document_proxy, &state->total_pages, result, &error)) {
 		g_printerr ("Error: Failed to get page count: %s\n", error->message);
 		gtk_label_set_text (state->status_label, "Failed to get document information");
@@ -390,7 +390,7 @@ render_current_page (ViewerState *state)
 	update_ui_state (state);
 
 	/* Get the page object path */
-	papers_document_document_call_get_page (
+	pps_sandboxed_document_call_get_page (
 	    state->document_proxy, state->current_page, NULL, on_get_page_ready, state);
 }
 
@@ -401,7 +401,7 @@ on_get_page_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	g_autoptr (GError) error = NULL;
 	g_autofree gchar *page_path = NULL;
 
-	if (!papers_document_document_call_get_page_finish (
+	if (!pps_sandboxed_document_call_get_page_finish (
 		state->document_proxy, &page_path, result, &error)) {
 		g_printerr ("Error: Failed to get page %d: %s\n",
 		            state->current_page, error->message);
@@ -416,7 +416,7 @@ on_get_page_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	/* Create page proxy */
 	GDBusConnection *connection = g_dbus_proxy_get_connection (G_DBUS_PROXY (state->document_proxy));
 
-	papers_page_page_proxy_new (
+	pps_sandboxed_page_proxy_new (
 	    connection,
 	    G_DBUS_PROXY_FLAGS_NONE,
 	    state->bus_name,
@@ -432,7 +432,7 @@ on_page_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
 
-	PapersPagePage *page_proxy = papers_page_page_proxy_new_finish (result, &error);
+	PpsSandboxedPage *page_proxy = pps_sandboxed_page_proxy_new_finish (result, &error);
 
 	if (error) {
 		g_printerr ("Error: Failed to create page proxy: %s\n", error->message);
@@ -655,7 +655,7 @@ connect_to_sidecar (gpointer user_data)
 
 	g_autofree gchar *object_path = g_strdup_printf ("/org/gnome/Papers/Doc%u", state->process_id);
 
-	papers_document_document_proxy_new (
+	pps_sandboxed_document_proxy_new (
 	    connection,
 	    G_DBUS_PROXY_FLAGS_NONE,
 	    state->bus_name,
