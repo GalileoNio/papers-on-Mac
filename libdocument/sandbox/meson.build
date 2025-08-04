@@ -43,7 +43,9 @@ papers_page_dbus_sources = gnome.gdbus_codegen('papers-page-dbus',
 # Common source files
 process_utils_sources = files(
   'process-utils.c',
-  'shared-memory.c'
+  'shared-memory.c',
+  'pps-sandboxed-document-factory.c',
+  'pps-sandboxed-page.c'
 )
 
 document_client = executable('document-client',

@@ -7,6 +7,8 @@
 #include "config.h"
 #include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
+#include "pps-sandboxed-document-factory.h"
+#include "pps-sandboxed-page.h"
 #include "process-utils.h"
 #include "shared-memory.h"
 #include <cairo.h>
@@ -16,9 +18,6 @@
 #include <gtk/gtk.h>
 #include <signal.h>
 #include <unistd.h>
-
-/* Static counter for unique process IDs, just like in pps-jobs.c */
-static guint document_process_id = 0;
 
 /* Application state */
 typedef struct {
@@ -31,10 +30,8 @@ typedef struct {
 
 	/* Document state */
 	gchar *current_file;
-	pid_t sidecar_pid;
-	guint process_id;
-	gchar *bus_name;
-	PpsSandboxedDocument *document_proxy;
+	PpsSandboxedDocument *document_proxy; /* Managed by factory now */
+	PpsSandboxedPage *current_page_proxy; /* Current page proxy */
 	gint total_pages;
 	gint current_page;
 	gint render_width;
@@ -51,18 +48,14 @@ static GtkWidget *create_main_window (ViewerState *state);
 static void on_load_button_clicked (GtkButton *button, gpointer user_data);
 static void on_page_spin_changed (GtkSpinButton *spin, gpointer user_data);
 static void on_file_chosen (GObject *source, GAsyncResult *result, gpointer user_data);
-static gchar *spawn_document_sidecar (ViewerState *state, const gchar *file_path);
-static gchar *generate_dbus_path_for_document (guint process_id);
-static void on_document_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_data);
+static void on_sandboxed_document_ready (GObject *source, GAsyncResult *result, gpointer user_data);
 static void on_get_npages_ready (GObject *source, GAsyncResult *result, gpointer user_data);
 static void render_current_page (ViewerState *state);
 static void on_get_page_ready (GObject *source, GAsyncResult *result, gpointer user_data);
-static void on_page_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_data);
 static void on_render_ready (GObject *source, GAsyncResult *result, gpointer user_data);
 static void update_ui_state (ViewerState *state);
-static void cleanup_sidecar (ViewerState *state);
+static void cleanup_document (ViewerState *state);
 static cairo_surface_t *create_placeholder_surface (gint width, gint height, const gchar *text);
-static gboolean connect_to_sidecar (gpointer user_data);
 
 static void
 activate_app (GtkApplication *app, gpointer user_data)
@@ -218,25 +211,25 @@ on_file_chosen (GObject *source, GAsyncResult *result, gpointer user_data)
 	g_autoptr (GFile) file = gtk_file_dialog_open_finish (dialog, result, &error);
 
 	if (file && !error) {
-		g_autofree gchar *file_path = g_file_get_path (file);
+		g_autofree gchar *file_uri = g_file_get_uri (file);
 
-		if (file_path) {
+		if (file_uri) {
 			gtk_label_set_text (state->status_label, "Loading document...");
 
 			/* Clean up previous document */
-			cleanup_sidecar (state);
+			cleanup_document (state);
 
-			/* Spawn new sidecar */
-			g_autofree gchar *document_dbus_path = spawn_document_sidecar (state, file_path);
-			if (document_dbus_path) {
-				g_debug ("Sidecar spawned successfully, D-Bus path: %s", document_dbus_path);
-				g_free (state->current_file);
-				state->current_file = g_strdup (file_path);
-				/* Note: Document proxy will be created in connect_to_sidecar() */
-			} else {
-				g_debug ("Failed to spawn sidecar process");
-				gtk_label_set_text (state->status_label, "Failed to load document");
-			}
+			/* Use the new factory function */
+			g_debug ("Using factory to create sandboxed document for: %s", file_uri);
+			pps_sandboxed_document_factory_get_document_async (
+			    file_uri,
+			    NULL, /* cancellable */
+			    on_sandboxed_document_ready,
+			    state);
+
+			/* Store the file path for reference */
+			g_free (state->current_file);
+			state->current_file = g_file_get_path (file);
 		}
 	} else if (error) {
 		if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_CANCELLED)) {
@@ -245,102 +238,24 @@ on_file_chosen (GObject *source, GAsyncResult *result, gpointer user_data)
 	}
 }
 
-/* Generate unique D-Bus path for document using static counter */
-static gchar *
-generate_dbus_path_for_document (guint process_id)
-{
-	g_autofree gchar *path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
-	g_debug ("Generated D-Bus path: %s (process_id=%u)", path, process_id);
-	return g_steal_pointer (&path);
-}
-
-static gchar *
-spawn_document_sidecar (ViewerState *state, const gchar *file_path)
-{
-	g_autofree gchar *dbus_path = NULL;
-
-	if (!g_file_test (file_path, G_FILE_TEST_EXISTS)) {
-		g_printerr ("Error: File does not exist: %s\n", file_path);
-		return NULL;
-	}
-
-	/* Increment the static counter and generate D-Bus path */
-	document_process_id++;
-	dbus_path = generate_dbus_path_for_document (document_process_id);
-	g_debug ("Generated D-Bus path: %s", dbus_path);
-
-	/* Generate unique process ID and bus name */
-	state->process_id = document_process_id;
-	g_free (state->bus_name);
-	state->bus_name = g_strdup_printf (APP_ID ".Doc%u", state->process_id);
-
-	g_debug ("Spawning document sidecar for: %s", file_path);
-	g_debug ("Using bus name: %s", state->bus_name);
-
-	/* Try to find the document-process executable using same logic as pps-jobs.c */
-	g_autofree gchar *document_process_path = g_build_filename (PPS_LIBEXECDIR, "document-process", NULL);
-
-	if (!g_file_test (document_process_path, G_FILE_TEST_IS_EXECUTABLE)) {
-		g_debug ("Could not find document-process executable at %s, skipping sidecar spawn", document_process_path);
-		return NULL;
-	}
-
-	g_debug ("Found document-process at: %s", document_process_path);
-	g_debug ("Document path: %s", file_path);
-	g_debug ("Will spawn sidecar with D-Bus path: %s", dbus_path);
-
-	/* Direct execution */
-	g_autofree gchar *process_id_str = g_strdup_printf ("%u", state->process_id);
-	gchar *argv[] = {
-		document_process_path,
-		process_id_str,       /* Pass process ID as first argument */
-		g_strdup (file_path), /* Document path as second argument */
-		NULL
-	};
-
-	g_autoptr (GError) error = NULL;
-	gboolean success = g_spawn_async (
-	    NULL, argv, NULL,
-	    G_SPAWN_DO_NOT_REAP_CHILD,
-	    NULL, NULL, &state->sidecar_pid, &error);
-
-	if (success) {
-		g_debug ("Spawned sidecar process with PID: %d", state->sidecar_pid);
-
-		/* Wait a bit, then connect to the sidecar */
-		g_timeout_add (1500, (GSourceFunc) connect_to_sidecar, state);
-
-		/* Return the D-Bus path for proxy creation */
-		g_free (argv[2]); /* Free the file_path string */
-
-		return g_steal_pointer (&dbus_path);
-	} else {
-		g_debug ("ERROR: Failed to spawn sidecar process: %s", error->message);
-
-		g_free (argv[2]); /* Free the file_path string */
-
-		return NULL;
-	}
-}
-
 static void
-on_document_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_data)
+on_sandboxed_document_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 {
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
 
-	state->document_proxy = pps_sandboxed_document_proxy_new_finish (result, &error);
+	state->document_proxy = pps_sandboxed_document_factory_get_document_finish (result, &error);
 
 	if (error) {
-		g_printerr ("Error: Failed to create document proxy: %s\n", error->message);
-		gtk_label_set_text (state->status_label, "Failed to connect to document service");
+		g_printerr ("Error: Failed to create sandboxed document: %s\n", error->message);
+		gtk_label_set_text (state->status_label, "Failed to load document");
 		return;
 	}
 
-	g_debug ("Document proxy created successfully");
+	g_debug ("Sandboxed document proxy created successfully");
 
-	/* Get the total number of pages */
-	pps_sandboxed_document_call_get_npages (
+	/* The factory has already tested the connection, so we can directly get pages */
+	pps_sandboxed_document_get_n_pages_async (
 	    state->document_proxy, NULL, on_get_npages_ready, state);
 }
 
@@ -350,8 +265,7 @@ on_get_npages_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
 
-	if (!pps_sandboxed_document_call_get_npages_finish (
-		state->document_proxy, &state->total_pages, result, &error)) {
+	if (!pps_sandboxed_document_get_n_pages_finish (result, &state->total_pages, &error)) {
 		g_printerr ("Error: Failed to get page count: %s\n", error->message);
 		gtk_label_set_text (state->status_label, "Failed to get document information");
 		return;
@@ -389,8 +303,8 @@ render_current_page (ViewerState *state)
 
 	update_ui_state (state);
 
-	/* Get the page object path */
-	pps_sandboxed_document_call_get_page (
+	/* Get the page object path using high-level API */
+	pps_sandboxed_document_get_page_async (
 	    state->document_proxy, state->current_page, NULL, on_get_page_ready, state);
 }
 
@@ -399,10 +313,16 @@ on_get_page_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 {
 	ViewerState *state = (ViewerState *) user_data;
 	g_autoptr (GError) error = NULL;
-	g_autofree gchar *page_path = NULL;
 
-	if (!pps_sandboxed_document_call_get_page_finish (
-		state->document_proxy, &page_path, result, &error)) {
+	/* Clean up previous page proxy */
+	if (state->current_page_proxy) {
+		g_object_unref (state->current_page_proxy);
+		state->current_page_proxy = NULL;
+	}
+
+	state->current_page_proxy = pps_sandboxed_document_get_page_finish (result, &error);
+
+	if (error) {
 		g_printerr ("Error: Failed to get page %d: %s\n",
 		            state->current_page, error->message);
 		gtk_label_set_text (state->status_label, "Failed to get page");
@@ -411,52 +331,15 @@ on_get_page_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 		return;
 	}
 
-	g_debug ("Got page path: %s", page_path);
+	g_debug ("Got page proxy successfully");
 
-	/* Create page proxy */
-	GDBusConnection *connection = g_dbus_proxy_get_connection (G_DBUS_PROXY (state->document_proxy));
-
-	pps_sandboxed_page_proxy_new (
-	    connection,
-	    G_DBUS_PROXY_FLAGS_NONE,
-	    state->bus_name,
-	    page_path,
+	/* Now render the page using high-level API */
+	pps_sandboxed_page_render_async (
+	    state->current_page_proxy,
+	    state->render_width,
+	    state->render_height,
 	    NULL,
-	    (GAsyncReadyCallback) on_page_proxy_ready,
-	    state);
-}
-
-static void
-on_page_proxy_ready (GObject *source, GAsyncResult *result, gpointer user_data)
-{
-	ViewerState *state = (ViewerState *) user_data;
-	g_autoptr (GError) error = NULL;
-
-	PpsSandboxedPage *page_proxy = pps_sandboxed_page_proxy_new_finish (result, &error);
-
-	if (error) {
-		g_printerr ("Error: Failed to create page proxy: %s\n", error->message);
-		gtk_label_set_text (state->status_label, "Failed to create page proxy");
-		state->rendering = FALSE;
-		update_ui_state (state);
-		return;
-	}
-
-	/* Store page proxy for cleanup */
-	g_object_set_data_full (G_OBJECT (state->document_proxy), "current-page-proxy",
-	                        page_proxy, g_object_unref);
-
-	/* Use lower-level D-Bus call to get Unix FD list */
-	GVariant *parameters = g_variant_new ("(ii)", state->render_width, state->render_height);
-	g_dbus_proxy_call_with_unix_fd_list (
-	    G_DBUS_PROXY (page_proxy),
-	    "Render",
-	    parameters,
-	    G_DBUS_CALL_FLAGS_NONE,
-	    -1,
-	    NULL, /* out_fd_list */
-	    NULL, /* cancellable */
-	    (GAsyncReadyCallback) on_render_ready,
+	    on_render_ready,
 	    state);
 }
 
@@ -464,14 +347,9 @@ static void
 on_render_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 {
 	ViewerState *state = (ViewerState *) user_data;
-	GDBusProxy *page_proxy = G_DBUS_PROXY (source);
 	g_autoptr (GError) error = NULL;
-	g_autoptr (GUnixFDList) fd_list = NULL;
-	g_autoptr (GVariant) reply = NULL;
 
-	/* Call with Unix FD list support */
-	reply = g_dbus_proxy_call_with_unix_fd_list_finish (
-	    page_proxy, &fd_list, result, &error);
+	cairo_surface_t *surface = pps_sandboxed_page_render_finish (result, &error);
 
 	if (error) {
 		g_printerr ("Error: Failed to render page %d: %s\n",
@@ -482,46 +360,18 @@ on_render_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 		return;
 	}
 
-	/* Extract values from reply */
-	gint32 fd_index;
-	gint width, height, stride, format;
-	guint64 data_size;
-
-	g_variant_get (reply, "(hiiiit)", &fd_index, &width, &height, &stride, &format, &data_size);
-	g_debug ("Page rendered successfully: %dx%d, fd_index=%d, stride=%d, format=%d, data_size=%lu",
-	         width, height, fd_index, stride, format, data_size);
-
-	/* Extract actual file descriptor from Unix FD list */
-	gint memfd = -1;
-	if (fd_list && fd_index >= 0) {
-		g_autoptr (GError) fd_error = NULL;
-		memfd = g_unix_fd_list_get (fd_list, fd_index, &fd_error);
-		if (fd_error) {
-			g_printerr ("Error: Failed to get file descriptor: %s\n", fd_error->message);
-			memfd = -1;
-		} else {
-			g_debug ("Successfully extracted memfd: %d", memfd);
-		}
-	}
-
-	cairo_surface_t *surface = NULL;
-
-	if (memfd >= 0) {
-		/* Use the actual shared memory data */
-		surface = create_surface_from_shared_memory (
-		    memfd, width, height, (cairo_format_t) format, NULL, NULL, NULL);
-
-		if (!surface) {
-			g_debug ("Failed to create surface from shared memory, falling back to placeholder");
-		}
-	}
-
 	if (!surface) {
-		/* Fallback to placeholder if shared memory extraction failed */
-		g_autofree gchar *page_text = g_strdup_printf ("Page %d\n%dx%d\n(Fallback)",
-		                                               state->current_page + 1, width, height);
-		surface = create_placeholder_surface (width, height, page_text);
+		g_printerr ("Error: Render returned NULL surface\n");
+		gtk_label_set_text (state->status_label, "Failed to render page");
+		state->rendering = FALSE;
+		update_ui_state (state);
+		return;
 	}
+
+	gint width = cairo_image_surface_get_width (surface);
+	gint height = cairo_image_surface_get_height (surface);
+
+	g_debug ("Page rendered successfully: %dx%d", width, height);
 
 	/* Convert Cairo surface to pixbuf for scaling */
 	G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -581,21 +431,12 @@ update_ui_state (ViewerState *state)
 }
 
 static void
-cleanup_sidecar (ViewerState *state)
+cleanup_document (ViewerState *state)
 {
 	if (state->document_proxy) {
+		g_debug ("Cleaning up document proxy");
 		g_object_unref (state->document_proxy);
 		state->document_proxy = NULL;
-	}
-
-	if (state->sidecar_pid > 0) {
-		g_debug ("Terminating sidecar process (PID: %d)", state->sidecar_pid);
-		kill (state->sidecar_pid, SIGTERM);
-		g_usleep (100000); /* 100ms */
-		if (kill (state->sidecar_pid, 0) == 0) {
-			kill (state->sidecar_pid, SIGKILL);
-		}
-		state->sidecar_pid = 0;
 	}
 
 	state->document_loaded = FALSE;
@@ -638,35 +479,6 @@ create_placeholder_surface (gint width, gint height, const gchar *text)
 	return surface;
 }
 
-static gboolean
-connect_to_sidecar (gpointer user_data)
-{
-	ViewerState *state = (ViewerState *) user_data;
-
-	g_debug ("Connecting to document sidecar...");
-
-	/* Create document proxy */
-	g_autoptr (GDBusConnection) connection = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
-	if (!connection) {
-		g_printerr ("Error: Failed to get session bus\n");
-		gtk_label_set_text (state->status_label, "Failed to connect to D-Bus");
-		return G_SOURCE_REMOVE;
-	}
-
-	g_autofree gchar *object_path = g_strdup_printf ("/org/gnome/Papers/Doc%u", state->process_id);
-
-	pps_sandboxed_document_proxy_new (
-	    connection,
-	    G_DBUS_PROXY_FLAGS_NONE,
-	    state->bus_name,
-	    object_path,
-	    NULL,
-	    on_document_proxy_ready,
-	    state);
-
-	return G_SOURCE_REMOVE;
-}
-
 int
 main (int argc, char *argv[])
 {
@@ -686,9 +498,8 @@ main (int argc, char *argv[])
 	int status = g_application_run (G_APPLICATION (app), argc, argv);
 
 	/* Cleanup */
-	cleanup_sidecar (&state);
+	cleanup_document (&state);
 	g_free (state.current_file);
-	g_free (state.bus_name);
 	g_object_unref (app);
 
 	return status;
