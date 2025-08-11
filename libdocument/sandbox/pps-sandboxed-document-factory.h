@@ -6,8 +6,12 @@
 
 #pragma once
 
-#include "papers-document-dbus.h"
+#if !defined(__PPS_PAPERS_DOCUMENT_H_INSIDE__) && !defined(PAPERS_COMPILATION)
+#error "Only <papers-document.h> can be included directly."
+#endif
+
 #include <gio/gio.h>
+#include <pps-macros.h>
 
 G_BEGIN_DECLS
 
@@ -33,6 +37,7 @@ typedef struct _PpsSandboxedPage PpsSandboxedPage;
  * The callback will be called when the operation completes, either
  * successfully or with an error.
  */
+PPS_PUBLIC
 void pps_sandboxed_document_factory_get_document_async (const gchar *uri,
                                                         GCancellable *cancellable,
                                                         GAsyncReadyCallback callback,
@@ -47,6 +52,7 @@ void pps_sandboxed_document_factory_get_document_async (const gchar *uri,
  *
  * Returns: (transfer full): A PpsSandboxedDocument proxy, or %NULL on error
  */
+PPS_PUBLIC
 PpsSandboxedDocument *pps_sandboxed_document_factory_get_document_finish (GAsyncResult *result,
                                                                           GError **error);
 
@@ -61,6 +67,7 @@ PpsSandboxedDocument *pps_sandboxed_document_factory_get_document_finish (GAsync
  * Asynchronously gets a page proxy for the specified page number.
  * This function handles the D-Bus GetPage call and page proxy creation.
  */
+PPS_PUBLIC
 void pps_sandboxed_document_get_page_async (PpsSandboxedDocument *document,
                                             gint page_num,
                                             GCancellable *cancellable,
@@ -76,6 +83,7 @@ void pps_sandboxed_document_get_page_async (PpsSandboxedDocument *document,
  *
  * Returns: (transfer full): A PpsSandboxedPage proxy, or %NULL on error
  */
+PPS_PUBLIC
 PpsSandboxedPage *pps_sandboxed_document_get_page_finish (GAsyncResult *result,
                                                           GError **error);
 
@@ -88,6 +96,7 @@ PpsSandboxedPage *pps_sandboxed_document_get_page_finish (GAsyncResult *result,
  *
  * Asynchronously gets the number of pages in the document.
  */
+PPS_PUBLIC
 void pps_sandboxed_document_get_n_pages_async (PpsSandboxedDocument *document,
                                                GCancellable *cancellable,
                                                GAsyncReadyCallback callback,
@@ -103,6 +112,7 @@ void pps_sandboxed_document_get_n_pages_async (PpsSandboxedDocument *document,
  *
  * Returns: %TRUE on success, %FALSE on error
  */
+PPS_PUBLIC
 gboolean pps_sandboxed_document_get_n_pages_finish (GAsyncResult *result,
                                                     gint *n_pages,
                                                     GError **error);
