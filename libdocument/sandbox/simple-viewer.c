@@ -5,16 +5,10 @@
  */
 
 #include "config.h"
-#include "papers-document-dbus.h"
-#include "papers-page-dbus.h"
 #include "pps-sandboxed-document-factory.h"
 #include "pps-sandboxed-page.h"
 #include "process-utils.h"
 #include "shared-memory.h"
-#include <cairo.h>
-#include <gdk-pixbuf/gdk-pixbuf.h>
-#include <gio/gio.h>
-#include <glib.h>
 #include <gtk/gtk.h>
 #include <signal.h>
 #include <unistd.h>
