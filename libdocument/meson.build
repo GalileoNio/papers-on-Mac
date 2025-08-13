@@ -101,6 +101,7 @@ sources = files(
   'sandbox/shared-memory.c',
   'sandbox/pps-sandboxed-document-factory.c',
   'sandbox/pps-sandboxed-page.c',
+  'sandbox/pps-sandboxed-page-private.h',
 )
 
 version_conf = configuration_data()

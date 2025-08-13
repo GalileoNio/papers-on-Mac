@@ -8,6 +8,7 @@
 #include "config.h"
 #include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
+#include "pps-sandboxed-page-private.h"
 #include "pps-sandboxed-page.h"
 #include "process-utils.h"
 #include <gio/gio.h>
@@ -20,12 +21,6 @@ struct _PpsSandboxedDocument {
 	gchar *object_path;
 	gint n_pages; /* Cached page count */
 	GPid sidecar_pid;
-};
-
-struct _PpsSandboxedPage {
-	GDBusProxy *proxy;
-	gchar *object_path;
-	gint page_number;
 };
 
 static guint document_process_id = 0;
@@ -68,9 +63,7 @@ sandboxed_document_task_data_free (SandboxedDocumentTaskData *data)
 		g_source_remove (data->connection_timeout_id);
 	}
 
-	if (data->connection) {
-		g_object_unref (data->connection);
-	}
+	g_clear_object (&data->connection);
 
 	if (data->document_proxy) {
 		g_object_unref (data->document_proxy);
@@ -300,12 +293,7 @@ uri_to_file_path (const gchar *uri)
 static gchar *
 generate_bus_name (guint process_id)
 {
-#ifdef PROFILE
-	if (g_str_equal (PROFILE, ".Devel")) {
-		return g_strdup_printf ("org.gnome.Papers.Devel.Doc%u", process_id);
-	}
-#endif
-	return g_strdup_printf ("org.gnome.Papers.Doc%u", process_id);
+	return g_strdup_printf ("%s.Doc%u", APP_ID, process_id);
 }
 
 static gchar *

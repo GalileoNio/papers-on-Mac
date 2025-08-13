@@ -7,15 +7,10 @@
 #include "pps-sandboxed-page.h"
 #include "config.h"
 #include "papers-page-dbus.h"
+#include "pps-sandboxed-page-private.h"
 #include "shared-memory.h"
 #include <gio/gio.h>
 #include <glib.h>
-
-struct _PpsSandboxedPage {
-	GDBusProxy *proxy;
-	gchar *object_path;
-	gint page_number;
-};
 
 typedef struct {
 	PpsSandboxedPage *page;
