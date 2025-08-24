@@ -1,5 +1,5 @@
 #define _GNU_SOURCE /* for memfd_create */
-#include "shared-memory.h"
+#include "pps-shared-memory.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>

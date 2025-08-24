@@ -8,7 +8,7 @@
 #include "config.h"
 #include "papers-page-dbus.h"
 #include "pps-sandboxed-page-private.h"
-#include "shared-memory.h"
+#include "pps-shared-memory.h"
 #include <gio/gio.h>
 #include <glib.h>
 

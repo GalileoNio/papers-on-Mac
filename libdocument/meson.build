@@ -44,7 +44,7 @@ headers = files(
   'pps-signature.h',
   'pps-transition-effect.h',
   'sandbox/pps-process-utils.h',
-  'sandbox/shared-memory.h',
+  'sandbox/pps-shared-memory.h',
   'sandbox/pps-sandboxed-document-factory.h',
   'sandbox/pps-sandboxed-page.h',
 )
@@ -98,7 +98,7 @@ sources = files(
   'pps-xmp.c',
   'pps-xmp.h',
   'sandbox/pps-process-utils.c',
-  'sandbox/shared-memory.c',
+  'sandbox/pps-shared-memory.c',
   'sandbox/pps-sandboxed-document-factory.c',
   'sandbox/pps-sandboxed-page.c',
   'sandbox/pps-sandboxed-page-private.h',

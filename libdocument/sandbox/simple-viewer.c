@@ -8,7 +8,7 @@
 #include "pps-process-utils.h"
 #include "pps-sandboxed-document-factory.h"
 #include "pps-sandboxed-page.h"
-#include "shared-memory.h"
+#include "pps-shared-memory.h"
 #include <gtk/gtk.h>
 #include <signal.h>
 #include <unistd.h>
