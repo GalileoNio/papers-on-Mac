@@ -1,6 +1,6 @@
 #include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
-#include "process-utils.h"
+#include "pps-process-utils.h"
 #include "shared-memory.h"
 #include <cairo.h>
 #include <gio/gio.h>

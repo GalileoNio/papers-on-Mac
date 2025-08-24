@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* process-utils.h - Common utilities for document processes
+/* pps-process-utils.h - Common utilities for document processes
  *
  * Copyright (C) 2025 The Papers Developers
  */

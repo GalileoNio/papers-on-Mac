@@ -50,9 +50,9 @@
 #include <libdocument/pps-selection.h>
 #include <libdocument/pps-transition-effect.h>
 #include <libdocument/pps-version.h>
+#include <libdocument/sandbox/pps-process-utils.h>
 #include <libdocument/sandbox/pps-sandboxed-document-factory.h>
 #include <libdocument/sandbox/pps-sandboxed-page.h>
-#include <libdocument/sandbox/process-utils.h>
 #include <libdocument/sandbox/shared-memory.h>
 
 #undef __PPS_PAPERS_DOCUMENT_H_INSIDE__

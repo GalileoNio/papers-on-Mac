@@ -5,9 +5,9 @@
  */
 
 #include "config.h"
+#include "pps-process-utils.h"
 #include "pps-sandboxed-document-factory.h"
 #include "pps-sandboxed-page.h"
-#include "process-utils.h"
 #include "shared-memory.h"
 #include <gtk/gtk.h>
 #include <signal.h>

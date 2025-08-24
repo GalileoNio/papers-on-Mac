@@ -8,9 +8,9 @@
 #include "config.h"
 #include "papers-document-dbus.h"
 #include "papers-page-dbus.h"
+#include "pps-process-utils.h"
 #include "pps-sandboxed-page-private.h"
 #include "pps-sandboxed-page.h"
-#include "process-utils.h"
 #include <gio/gio.h>
 #include <glib.h>
 #include <signal.h>

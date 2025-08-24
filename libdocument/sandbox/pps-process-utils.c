@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* process-utils.c - Common utilities for document processes
+/* pps-process-utils.c - Common utilities for document processes
  *
- * Copyright (C) 2024 The Papers Developers
+ * Copyright (C) 2025 The Papers Developers
  */
 
-#include "process-utils.h"
+#include "pps-process-utils.h"
 #include <pps-document-factory.h>
 #include <pps-init.h>
 #include <signal.h>
