@@ -176,13 +176,11 @@ static gchar *
 generate_bus_name (guint process_id)
 {
 	gchar *name;
-
-	/* Use getpid() as fallback if process_id is 0 */
+	pid_t pid = getpid (); /* Use getpid() as fallback if process_id is 0 */
 	if (process_id == 0) {
-		process_id = getpid ();
+		process_id = pid;
 		g_debug ("Using fallback process ID: %u", process_id);
-	}
-
+	} /* Generate bus name to match factory's expectation */
 #ifdef PROFILE
 	g_debug ("PROFILE is defined as: %s", PROFILE);
 	if (g_str_equal (PROFILE, ".Devel")) {
@@ -192,10 +190,9 @@ generate_bus_name (guint process_id)
 	}
 #else
 	g_debug ("PROFILE is not defined");
-	name = g_strdup_printf ("org.gnome.Papers.Doc%u", process_id);
+	name = g_strdup_printf ("org.gnome.Papers.Doc%u_%d_%" G_GINT64_FORMAT, process_id, pid, timestamp);
 #endif
-
-	g_debug ("Generated bus name: %s", name);
+	g_debug ("Generated unique bus name: %s", name);
 	return name;
 }
 
