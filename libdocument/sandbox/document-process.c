@@ -354,9 +354,12 @@ load_document (int argc, char *argv[])
 	g_debug ("=== LOADING DOCUMENT ===");
 
 	/* Initialize the papers document library */
-	if (!process_utils_init_papers ()) {
+	g_debug ("Initializing Papers document library...");
+	if (!pps_init ()) {
+		g_debug ("ERROR: Failed to initialize Papers document library");
 		return FALSE;
 	}
+	g_debug ("Papers document library initialized successfully");
 
 	/* Parse arguments to get document path */
 	ProcessArgs *args = process_utils_parse_args (argc, argv);

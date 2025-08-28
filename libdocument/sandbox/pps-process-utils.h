@@ -17,10 +17,6 @@
 
 G_BEGIN_DECLS
 
-/* Common initialization */
-PPS_PUBLIC
-gboolean process_utils_init_papers (void);
-
 /* Argument parsing utilities */
 typedef struct {
 	guint process_id;

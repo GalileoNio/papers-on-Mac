@@ -23,25 +23,6 @@ signal_handler (int sig)
 }
 
 /**
- * process_utils_init_papers:
- *
- * Initialize the Papers document library.
- *
- * Returns: %TRUE on success, %FALSE on failure
- */
-gboolean
-process_utils_init_papers (void)
-{
-	g_debug ("Initializing Papers document library...");
-	if (!pps_init ()) {
-		g_debug ("ERROR: Failed to initialize Papers document library");
-		return FALSE;
-	}
-	g_debug ("Papers document library initialized successfully");
-	return TRUE;
-}
-
-/**
  * process_utils_parse_args:
  * @argc: argument count
  * @argv: argument vector
