@@ -7,20 +7,7 @@
 #include "pps-process-utils.h"
 #include <pps-document-factory.h>
 #include <pps-init.h>
-#include <signal.h>
 #include <unistd.h>
-
-static GMainLoop *global_main_loop = NULL;
-
-/* Signal handler for clean shutdown */
-static void
-signal_handler (int sig)
-{
-	g_debug ("Received signal %d, shutting down cleanly...", sig);
-	if (global_main_loop && g_main_loop_is_running (global_main_loop)) {
-		g_main_loop_quit (global_main_loop);
-	}
-}
 
 /**
  * process_utils_parse_args:
@@ -161,105 +148,6 @@ process_utils_extract_dbus_path_from_args (int argc, char *argv[])
 		}
 	}
 	return NULL;
-}
-
-/**
- * process_utils_load_document:
- * @document_path: path to document file
- *
- * Load a document from the given path.
- *
- * Returns: (transfer full): loaded document or %NULL on error
- */
-PpsDocument *
-process_utils_load_document (const gchar *document_path)
-{
-	GError *error = NULL;
-
-	if (!document_path) {
-		g_debug ("No document path provided");
-		return NULL;
-	}
-
-	g_debug ("Loading document from: %s", document_path);
-
-	/* Create URI from path */
-	gchar *uri;
-	if (g_path_is_absolute (document_path)) {
-		GFile *file = g_file_new_for_path (document_path);
-		uri = g_file_get_uri (file);
-		g_object_unref (file);
-	} else {
-		uri = g_strdup (document_path);
-	}
-
-	/* Load the document */
-	PpsDocument *document = pps_document_factory_get_document (uri, &error);
-	if (!document) {
-		g_debug ("ERROR: Failed to create document factory: %s",
-		         error ? error->message : "unknown error");
-		g_clear_error (&error);
-		g_free (uri);
-		return NULL;
-	}
-
-	if (!pps_document_load (document, uri, &error)) {
-		g_debug ("ERROR: Failed to load document: %s",
-		         error ? error->message : "unknown error");
-		g_clear_error (&error);
-		g_object_unref (document);
-		g_free (uri);
-		return NULL;
-	}
-
-	g_free (uri);
-	g_debug ("Document loaded successfully: %d pages", pps_document_get_n_pages (document));
-	return document;
-}
-
-/**
- * process_utils_create_main_loop:
- *
- * Create and configure a main loop for document processes.
- *
- * Returns: (transfer full): new main loop
- */
-GMainLoop *
-process_utils_create_main_loop (void)
-{
-	GMainLoop *loop = g_main_loop_new (NULL, FALSE);
-	global_main_loop = loop;
-	return loop;
-}
-
-/**
- * process_utils_cleanup_main_loop:
- * @loop: main loop to cleanup
- *
- * Clean up the main loop resources.
- */
-void
-process_utils_cleanup_main_loop (GMainLoop *loop)
-{
-	if (loop) {
-		g_main_loop_unref (loop);
-	}
-	global_main_loop = NULL;
-}
-
-/**
- * process_utils_setup_signal_handlers:
- * @loop: main loop to control
- *
- * Set up signal handlers for clean shutdown.
- */
-void
-process_utils_setup_signal_handlers (GMainLoop *loop)
-{
-	global_main_loop = loop;
-	signal (SIGTERM, signal_handler);
-	signal (SIGINT, signal_handler);
-	g_debug ("Signal handlers configured for clean shutdown");
 }
 
 /**

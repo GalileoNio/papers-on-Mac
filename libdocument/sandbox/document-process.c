@@ -5,6 +5,7 @@
 #include "pps-shared-memory.h"
 #include <cairo.h>
 #include <gio/gio.h>
+#include <glib-unix.h>
 #include <glib.h>
 #include <pps-backend-info.h>
 #include <pps-document-annotations.h>
@@ -49,6 +50,17 @@ static PpsDocument *global_document = NULL;
 static GMainLoop *loop = NULL;
 static PpsSandboxedDocument *skeleton = NULL;
 static gchar *custom_dbus_path = NULL; /* For sidecar processes */
+
+static gboolean
+signal_handler (gpointer user_data)
+{
+	GMainLoop *main_loop = (GMainLoop *) user_data;
+	g_debug ("Received signal, shutting down cleanly...");
+	if (main_loop && g_main_loop_is_running (main_loop)) {
+		g_main_loop_quit (main_loop);
+	}
+	return G_SOURCE_REMOVE;
+}
 
 /* New globals for page objects */
 static GHashTable *page_skeletons = NULL; /* gchar *path -> PpsSandboxedPage *skeleton */
@@ -369,10 +381,60 @@ load_document (int argc, char *argv[])
 			process_args_free (args);
 		}
 		/* Fallback to test document */
-		global_document = process_utils_load_document ("/run/build/papers/libview/tests/utf16le-annot.pdf");
+		const gchar *fallback_path = "/run/build/papers/libview/tests/utf16le-annot.pdf";
+		GError *error = NULL;
+
+		g_debug ("Loading document from: %s", fallback_path);
+
+		GFile *file = g_file_new_for_path (fallback_path);
+		gchar *uri = g_file_get_uri (file);
+		g_object_unref (file);
+
+		global_document = pps_document_factory_get_document (uri, &error);
+		if (global_document && pps_document_load (global_document, uri, &error)) {
+			g_debug ("Fallback document loaded successfully: %d pages", pps_document_get_n_pages (global_document));
+		} else {
+			g_debug ("ERROR: Failed to load fallback document: %s",
+			         error ? error->message : "unknown error");
+			g_clear_error (&error);
+			if (global_document) {
+				g_object_unref (global_document);
+				global_document = NULL;
+			}
+		}
+		g_free (uri);
 	} else {
 		/* Load the specified document */
-		global_document = process_utils_load_document (args->document_path);
+		GError *error = NULL;
+
+		if (!args->document_path) {
+			g_debug ("No document path provided");
+		} else {
+			g_debug ("Loading document from: %s", args->document_path);
+
+			gchar *uri;
+			if (g_path_is_absolute (args->document_path)) {
+				GFile *file = g_file_new_for_path (args->document_path);
+				uri = g_file_get_uri (file);
+				g_object_unref (file);
+			} else {
+				uri = g_strdup (args->document_path);
+			}
+
+			global_document = pps_document_factory_get_document (uri, &error);
+			if (global_document && pps_document_load (global_document, uri, &error)) {
+				g_debug ("Document loaded successfully: %d pages", pps_document_get_n_pages (global_document));
+			} else {
+				g_debug ("ERROR: Failed to load document: %s",
+				         error ? error->message : "unknown error");
+				g_clear_error (&error);
+				if (global_document) {
+					g_object_unref (global_document);
+					global_document = NULL;
+				}
+			}
+			g_free (uri);
+		}
 
 		/* Update custom D-Bus path if provided */
 		if (args->dbus_path) {
@@ -486,8 +548,10 @@ main (int argc, char *argv[])
 	process_args_free (args);
 
 	/* Initialize main loop and signal handlers */
-	loop = process_utils_create_main_loop ();
-	process_utils_setup_signal_handlers (loop);
+	loop = g_main_loop_new (NULL, FALSE);
+	g_unix_signal_add (SIGTERM, signal_handler, loop);
+	g_unix_signal_add (SIGINT, signal_handler, loop);
+	g_debug ("Signal handlers configured for clean shutdown");
 
 	/* Load the document */
 	g_debug ("Loading document...");
@@ -545,7 +609,9 @@ main (int argc, char *argv[])
 	if (bus_name)
 		g_free (bus_name);
 	g_free (document_path);
-	process_utils_cleanup_main_loop (loop);
+	if (loop) {
+		g_main_loop_unref (loop);
+	}
 
 	g_debug ("=== DOCUMENT PROCESS COMPLETED ===");
 	return 0;

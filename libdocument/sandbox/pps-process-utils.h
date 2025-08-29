@@ -35,20 +35,6 @@ gchar *process_utils_generate_dbus_path (guint process_id);
 PPS_PUBLIC
 gchar *process_utils_extract_dbus_path_from_args (int argc, char *argv[]);
 
-/* Document loading utilities */
-PPS_PUBLIC
-PpsDocument *process_utils_load_document (const gchar *document_path);
-
-/* Main loop utilities */
-PPS_PUBLIC
-GMainLoop *process_utils_create_main_loop (void);
-PPS_PUBLIC
-void process_utils_cleanup_main_loop (GMainLoop *loop);
-
-/* Common signal handlers */
-PPS_PUBLIC
-void process_utils_setup_signal_handlers (GMainLoop *loop);
-
 /* Debug utilities */
 PPS_PUBLIC
 void process_utils_log_process_info (const gchar *process_type, guint process_id, const gchar *document_path);

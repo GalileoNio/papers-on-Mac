@@ -4,6 +4,7 @@
 #include "pps-shared-memory.h"
 #include <cairo.h>
 #include <gio/gio.h>
+#include <glib-unix.h>
 #include <glib.h>
 #include <pps-backend-info.h>
 #include <pps-document-annotations.h>
@@ -32,6 +33,17 @@ static GDBusConnection *test_connection = NULL;
 static GMainLoop *loop = NULL;
 static PpsSandboxedDocument *document_proxy = NULL;
 static const gchar *target_bus_name = NULL;
+
+static gboolean
+signal_handler (gpointer user_data)
+{
+	GMainLoop *main_loop = (GMainLoop *) user_data;
+	g_debug ("Received signal, shutting down cleanly...");
+	if (main_loop && g_main_loop_is_running (main_loop)) {
+		g_main_loop_quit (main_loop);
+	}
+	return G_SOURCE_REMOVE;
+}
 
 /* Callback for GetNPages async call */
 static void
@@ -227,8 +239,10 @@ main (int argc, char *argv[])
 	}
 
 	/* Initialize main loop and signal handlers */
-	loop = process_utils_create_main_loop ();
-	process_utils_setup_signal_handlers (loop);
+	loop = g_main_loop_new (NULL, FALSE);
+	g_unix_signal_add (SIGTERM, signal_handler, loop);
+	g_unix_signal_add (SIGINT, signal_handler, loop);
+	g_debug ("Signal handlers configured for clean shutdown");
 
 	/* Get session bus */
 	g_debug ("Getting session bus...");
@@ -305,7 +319,9 @@ main (int argc, char *argv[])
 	if (document_proxy)
 		g_object_unref (document_proxy);
 	g_free (document_path);
-	process_utils_cleanup_main_loop (loop);
+	if (loop) {
+		g_main_loop_unref (loop);
+	}
 
 	g_debug ("=== DOCUMENT CLIENT TEST COMPLETED ===");
 	return 0;
