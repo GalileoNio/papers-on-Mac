@@ -30,8 +30,4 @@ cairo_surface_t *create_surface_from_shared_memory (gint memfd, /* -1 to create 
                                                     gint *out_stride,
                                                     guint64 *out_data_size);
 
-/* Export Cairo surface to PNG file for testing/debugging */
-PPS_PUBLIC
-gboolean write_surface_to_png (cairo_surface_t *surface, const gchar *filename);
-
 G_END_DECLS

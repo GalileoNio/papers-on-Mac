@@ -812,8 +812,14 @@ handle_page_render (PpsSandboxedPage *interface,
 	const gchar *home = g_getenv ("HOME");
 	gchar *png_filename = g_strdup_printf ("%s/papers-render-%d.png", home ? home : "/tmp", render_counter++);
 	g_debug ("  Attempting to export PNG to: %s", png_filename);
-	if (write_surface_to_png (target_surface, png_filename)) {
-		g_debug ("  Exported rendered page to: %s", png_filename);
+
+	if (target_surface) {
+		cairo_status_t status = cairo_surface_write_to_png (target_surface, png_filename);
+		if (status == CAIRO_STATUS_SUCCESS) {
+			g_debug ("  Exported rendered page to: %s", png_filename);
+		} else {
+			g_debug ("  Failed to export PNG to: %s - %s", png_filename, cairo_status_to_string (status));
+		}
 	} else {
 		g_debug ("  Failed to export PNG to: %s", png_filename);
 	}

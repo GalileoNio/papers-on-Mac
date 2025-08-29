@@ -9,16 +9,18 @@
 /* User data key for cleanup callback */
 static cairo_user_data_key_t shared_memory_key;
 
+typedef struct {
+	gpointer mapped;
+	guint64 size;
+	gint memfd;
+	gboolean should_close_fd;
+} SharedMemoryCleanupData;
+
 /* Cleanup function called when Cairo surface is destroyed */
 static void
 shared_memory_cleanup (void *data)
 {
-	struct {
-		gpointer mapped;
-		guint64 size;
-		gint memfd;
-		gboolean should_close_fd;
-	} *cleanup_data = data;
+	SharedMemoryCleanupData *cleanup_data = data;
 
 	if (cleanup_data) {
 		if (cleanup_data->mapped && cleanup_data->mapped != MAP_FAILED) {
@@ -145,12 +147,7 @@ create_surface_from_shared_memory (gint memfd, /* -1 to create new, >=0 to use e
 	}
 
 	/* Set up cleanup callback */
-	struct {
-		gpointer mapped;
-		guint64 size;
-		gint memfd;
-		gboolean should_close_fd;
-	} *cleanup_data = g_malloc (sizeof (*cleanup_data));
+	SharedMemoryCleanupData *cleanup_data = g_malloc (sizeof (SharedMemoryCleanupData));
 
 	cleanup_data->mapped = mapped;
 	cleanup_data->size = total_size;
@@ -161,22 +158,4 @@ create_surface_from_shared_memory (gint memfd, /* -1 to create new, >=0 to use e
 
 	g_debug ("Successfully created Cairo surface with shared memory fd=%d", fd_to_use);
 	return surface;
-}
-
-/* Export Cairo surface to PNG file for testing/debugging */
-gboolean
-write_surface_to_png (cairo_surface_t *surface, const gchar *filename)
-{
-	g_return_val_if_fail (surface != NULL, FALSE);
-	g_return_val_if_fail (filename != NULL, FALSE);
-
-	cairo_status_t status = cairo_surface_write_to_png (surface, filename);
-	if (status != CAIRO_STATUS_SUCCESS) {
-		g_warning ("Failed to write surface to PNG '%s': %s",
-		           filename, cairo_status_to_string (status));
-		return FALSE;
-	}
-
-	g_debug ("Successfully wrote surface to PNG: %s", filename);
-	return TRUE;
 }
