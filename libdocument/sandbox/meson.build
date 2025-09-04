@@ -5,22 +5,6 @@ cflags = [
   '-DPAPERS_COMPILATION',
 ]
 
-document_client = executable('document-client',
-  'document-client.c',
-  dependencies: [
-    gio_dep,
-    glib_dep,
-    libppsdocument_internal_dep,
-    cairo_dep,
-  ],
-  c_args: cflags,
-  include_directories: [
-    include_directories('../..'),  # Include build root for config.h
-    include_directories('..'),     # Include libdocument for D-Bus headers
-  ],
-  install: true
-)
-
 # Document process executable (main server)
 document_process = executable('document-process',
   'document-process.c',

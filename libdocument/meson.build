@@ -271,3 +271,5 @@ subdir('backend')
 
 # Sandbox examples
 subdir('sandbox')
+
+subdir('tests')
