@@ -17,7 +17,8 @@
 typedef struct {
 	GtkApplication *app;
 	GtkWindow *window;
-	GtkPicture *picture; /* Changed from GtkImage to GtkPicture */
+	GtkStack *content_stack;
+	GtkPicture *picture;
 	GtkSpinButton *page_spin;
 	GtkLabel *status_label;
 	GtkButton *load_button;
@@ -49,7 +50,6 @@ static void on_get_page_ready (GObject *source, GAsyncResult *result, gpointer u
 static void on_render_ready (GObject *source, GAsyncResult *result, gpointer user_data);
 static void update_ui_state (ViewerState *state);
 static void cleanup_document (ViewerState *state);
-static cairo_surface_t *create_placeholder_surface (gint width, gint height, const gchar *text);
 
 static void
 activate_app (GtkApplication *app, gpointer user_data)
@@ -126,31 +126,39 @@ create_main_window (ViewerState *state)
 	gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (scrolled), TRUE);
 	gtk_box_append (GTK_BOX (main_box), scrolled);
 
-	/* Picture widget */
+	state->content_stack = GTK_STACK (gtk_stack_new ());
+	gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), GTK_WIDGET (state->content_stack));
+
+	GtkWidget *placeholder_page = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
+	gtk_widget_set_valign (placeholder_page, GTK_ALIGN_CENTER);
+	gtk_widget_set_halign (placeholder_page, GTK_ALIGN_CENTER);
+	gtk_widget_set_margin_start (placeholder_page, 48);
+	gtk_widget_set_margin_end (placeholder_page, 48);
+	gtk_widget_set_margin_top (placeholder_page, 48);
+	gtk_widget_set_margin_bottom (placeholder_page, 48);
+
+	GtkWidget *placeholder_icon = gtk_image_new_from_icon_name ("document-open-symbolic");
+	gtk_image_set_pixel_size (GTK_IMAGE (placeholder_icon), 64);
+	gtk_widget_add_css_class (placeholder_icon, "dim-label");
+	gtk_box_append (GTK_BOX (placeholder_page), placeholder_icon);
+
+	GtkWidget *placeholder_label = gtk_label_new ("Load a document to begin");
+	gtk_widget_add_css_class (placeholder_label, "title-2");
+	gtk_widget_add_css_class (placeholder_label, "dim-label");
+	gtk_box_append (GTK_BOX (placeholder_page), placeholder_label);
+
+	gtk_stack_add_named (state->content_stack, placeholder_page, "placeholder");
+
 	state->picture = GTK_PICTURE (gtk_picture_new ());
 	gtk_widget_set_halign (GTK_WIDGET (state->picture), GTK_ALIGN_CENTER);
 	gtk_widget_set_valign (GTK_WIDGET (state->picture), GTK_ALIGN_CENTER);
 
-	/* Set picture to maintain aspect ratio and prevent shrinking */
 	gtk_picture_set_content_fit (state->picture, GTK_CONTENT_FIT_SCALE_DOWN);
 	gtk_picture_set_can_shrink (state->picture, FALSE);
 
-	/* Create placeholder image */
-	cairo_surface_t *placeholder = create_placeholder_surface (400, 300, "Load a document to begin");
+	gtk_stack_add_named (state->content_stack, GTK_WIDGET (state->picture), "document");
 
-	/* Convert surface to pixbuf to texture (avoiding deprecated warnings) */
-	G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-	g_autoptr (GdkPixbuf) pixbuf = gdk_pixbuf_get_from_surface (placeholder, 0, 0,
-	                                                            cairo_image_surface_get_width (placeholder),
-	                                                            cairo_image_surface_get_height (placeholder));
-	g_autoptr (GdkTexture) texture = gdk_texture_new_for_pixbuf (pixbuf);
-	G_GNUC_END_IGNORE_DEPRECATIONS
-
-	gtk_picture_set_paintable (state->picture, GDK_PAINTABLE (texture));
-
-	cairo_surface_destroy (placeholder);
-
-	gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), GTK_WIDGET (state->picture));
+	gtk_stack_set_visible_child_name (state->content_stack, "placeholder");
 
 	return GTK_WIDGET (state->window);
 }
@@ -275,6 +283,8 @@ on_get_npages_ready (GObject *source, GAsyncResult *result, gpointer user_data)
 	GtkAdjustment *adj = gtk_spin_button_get_adjustment (state->page_spin);
 	gtk_adjustment_set_upper (adj, state->total_pages);
 	gtk_spin_button_set_value (state->page_spin, 1);
+
+	gtk_stack_set_visible_child_name (state->content_stack, "document");
 
 	update_ui_state (state);
 
@@ -438,39 +448,11 @@ cleanup_document (ViewerState *state)
 	state->total_pages = 0;
 	state->current_page = 0;
 
-	update_ui_state (state);
-}
-
-static cairo_surface_t *
-create_placeholder_surface (gint width, gint height, const gchar *text)
-{
-	cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
-	cairo_t *cr = cairo_create (surface);
-
-	/* Fill with light gray background */
-	cairo_set_source_rgb (cr, 0.95, 0.95, 0.95);
-	cairo_paint (cr);
-
-	/* Draw border */
-	cairo_set_source_rgb (cr, 0.7, 0.7, 0.7);
-	cairo_set_line_width (cr, 2);
-	cairo_rectangle (cr, 1, 1, width - 2, height - 2);
-	cairo_stroke (cr);
-
-	/* Draw text */
-	cairo_set_source_rgb (cr, 0.2, 0.2, 0.2);
-	cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-	cairo_set_font_size (cr, 16);
-
-	if (text) {
-		cairo_text_extents_t extents;
-		cairo_text_extents (cr, text, &extents);
-		cairo_move_to (cr, (width - extents.width) / 2, (height - extents.height) / 2);
-		cairo_show_text (cr, text);
+	if (state->content_stack) {
+		gtk_stack_set_visible_child_name (state->content_stack, "placeholder");
 	}
 
-	cairo_destroy (cr);
-	return surface;
+	update_ui_state (state);
 }
 
 int
