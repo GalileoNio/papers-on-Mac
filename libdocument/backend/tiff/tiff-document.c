@@ -420,11 +420,11 @@ tiff_document_get_thumbnail (PpsDocument *document,
 	texture_bytes = g_bytes_new_take (pixels, height * rowstride);
 	builder = gdk_memory_texture_builder_new ();
 	gdk_memory_texture_builder_set_bytes (builder, texture_bytes);
-	gdk_memory_texture_builder_set_stride( builder, rowstride);
+	gdk_memory_texture_builder_set_stride (builder, rowstride);
 	gdk_memory_texture_builder_set_height (builder, height);
 	gdk_memory_texture_builder_set_width (builder, width);
 	gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_R8G8B8A8);
-	gdk_memory_texture_builder_set_color_state(builder, gdk_color_state_get_srgb ());
+	gdk_memory_texture_builder_set_color_state (builder, gdk_color_state_get_srgb ());
 	texture = gdk_memory_texture_builder_build (builder);
 
 	g_object_unref (builder);

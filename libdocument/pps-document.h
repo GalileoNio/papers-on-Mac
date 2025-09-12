@@ -76,7 +76,7 @@ struct _PpsDocumentClass {
 	cairo_surface_t *(*render) (PpsDocument *document,
 	                            PpsRenderContext *rc);
 	GdkTexture *(*get_thumbnail) (PpsDocument *document,
-	                             PpsRenderContext *rc);
+	                              PpsRenderContext *rc);
 	cairo_surface_t *(*get_thumbnail_surface) (PpsDocument *document,
 	                                           PpsRenderContext *rc);
 	PpsDocumentInfo *(*get_info) (PpsDocument *document);
@@ -133,10 +133,10 @@ gchar *pps_document_get_page_label (PpsDocument *document,
                                     gint page_index);
 PPS_PUBLIC
 GdkTexture *pps_document_render (PpsDocument *document,
-                                      PpsRenderContext *rc);
+                                 PpsRenderContext *rc);
 PPS_PUBLIC
 GdkTexture *pps_document_get_thumbnail (PpsDocument *document,
-                                       PpsRenderContext *rc);
+                                        PpsRenderContext *rc);
 PPS_PUBLIC
 guint64 pps_document_get_size (PpsDocument *document);
 PPS_PUBLIC
