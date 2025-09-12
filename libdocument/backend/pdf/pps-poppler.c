@@ -8,6 +8,9 @@
 
 #include "config.h"
 #include "gdk/gdk.h"
+#include "graphene.h"
+#include "gsk/gpu/gskvulkanrenderer.h"
+#include "gsk/gsk.h"
 #include "pps-outlines.h"
 
 #include <gtk/gtk.h>
@@ -513,7 +516,29 @@ pdf_document_get_thumbnail (PpsDocument *document,
 		cairo_surface_destroy (surface);
 	}
 
-	if (texture == NULL) {
+	if (texture != NULL) {
+		int thumb_width = (rc->rotation == 90 || rc->rotation == 270) ? gdk_texture_get_height (texture) : gdk_texture_get_width (texture);
+
+		if (thumb_width == width) {
+			g_autoptr (GskRenderNode) node;
+			g_autoptr (GskRenderer) renderer;
+			g_autoptr (GtkSnapshot) snapshot = gtk_snapshot_new ();
+			graphene_rect_t bounds = GRAPHENE_RECT_INIT (-(width / 2.0), -(height / 2.0), width, height);
+
+			gtk_snapshot_append_texture (snapshot, texture,
+			                             &bounds);
+			gtk_snapshot_rotate (snapshot, 360 - rc->rotation);
+			node = gtk_snapshot_to_node (snapshot);
+
+			g_object_unref (texture);
+			renderer = gsk_vulkan_renderer_new ();
+			texture = gsk_renderer_render_texture (renderer, node, &bounds);
+		} else {
+			/* The provided thumbnail has a different size */
+			texture = make_thumbnail_for_page (poppler_page, rc, width, height);
+		}
+	} else {
+
 		/* There is no embedded thumbnail in the document. We need to make one. */
 		/* PDFv2 Spec: Section 12.3.4 Thumbnail images */
 		texture = make_thumbnail_for_page (poppler_page, rc, width, height);
