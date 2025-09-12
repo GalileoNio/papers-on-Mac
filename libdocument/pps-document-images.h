@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "gdk/gdk.h"
 #if !defined(__PPS_PAPERS_DOCUMENT_H_INSIDE__) && !defined(PAPERS_COMPILATION)
 #error "Only <papers-document.h> can be included directly."
 #endif
@@ -32,15 +33,15 @@ struct _PpsDocumentImagesInterface {
 	/* Methods  */
 	PpsMappingList *(*get_image_mapping) (PpsDocumentImages *document_images,
 	                                      PpsPage *page);
-	GdkPixbuf *(*get_image) (PpsDocumentImages *document_images,
-	                         PpsImage *image);
+	GdkTexture *(*get_image) (PpsDocumentImages *document_images,
+	                          PpsImage *image);
 };
 
 PPS_PUBLIC
 PpsMappingList *pps_document_images_get_image_mapping (PpsDocumentImages *document_images,
                                                        PpsPage *page);
 PPS_PUBLIC
-GdkPixbuf *pps_document_images_get_image (PpsDocumentImages *document_images,
-                                          PpsImage *image);
+GdkTexture *pps_document_images_get_image (PpsDocumentImages *document_images,
+                                           PpsImage *image);
 
 G_END_DECLS

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "gdk/gdk.h"
 #if !defined(__PPS_PAPERS_DOCUMENT_H_INSIDE__) && !defined(PAPERS_COMPILATION)
 #error "Only <papers-document.h> can be included directly."
 #endif
@@ -30,17 +31,17 @@ PPS_PUBLIC
 PpsImage *pps_image_new (gint page,
                          gint img_id);
 PPS_PUBLIC
-PpsImage *pps_image_new_from_pixbuf (GdkPixbuf *pixbuf);
+PpsImage *pps_image_new_from_texture (GdkTexture *texture);
 
 PPS_PUBLIC
 gint pps_image_get_id (PpsImage *image);
 PPS_PUBLIC
 gint pps_image_get_page (PpsImage *image);
 PPS_PUBLIC
-GdkPixbuf *pps_image_get_pixbuf (PpsImage *image);
+GdkTexture *pps_image_get_texture (PpsImage *image);
 PPS_PUBLIC
 const gchar *pps_image_save_tmp (PpsImage *image,
-                                 GdkPixbuf *pixbuf);
+                                 GdkTexture *texture);
 PPS_PUBLIC
 const gchar *pps_image_get_tmp_uri (PpsImage *image);
 

@@ -9,6 +9,7 @@
 #include <glib/gstdio.h>
 #include <unistd.h>
 
+#include "gdk/gdk.h"
 #include "pps-document-misc.h"
 #include "pps-file-helpers.h"
 #include "pps-image.h"
@@ -16,7 +17,7 @@
 struct _PpsImagePrivate {
 	gint page;
 	gint id;
-	GdkPixbuf *pixbuf;
+	GdkTexture *texture;
 	gchar *tmp_uri;
 };
 
@@ -32,7 +33,7 @@ pps_image_finalize (GObject *object)
 	PpsImage *image = PPS_IMAGE (object);
 	PpsImagePrivate *priv = GET_PRIVATE (image);
 
-	g_clear_object (&priv->pixbuf);
+	g_clear_object (&priv->texture);
 
 	if (priv->tmp_uri) {
 		gchar *filename;
@@ -78,16 +79,16 @@ pps_image_new (gint page,
 }
 
 PpsImage *
-pps_image_new_from_pixbuf (GdkPixbuf *pixbuf)
+pps_image_new_from_texture (GdkTexture *texture)
 {
 	PpsImage *image;
 	PpsImagePrivate *priv;
 
-	g_return_val_if_fail (GDK_IS_PIXBUF (pixbuf), NULL);
+	g_return_val_if_fail (GDK_IS_PIXBUF (texture), NULL);
 
 	image = PPS_IMAGE (g_object_new (PPS_TYPE_IMAGE, NULL));
 	priv = GET_PRIVATE (image);
-	priv->pixbuf = g_object_ref (pixbuf);
+	priv->texture = g_object_ref (texture);
 
 	return image;
 }
@@ -111,25 +112,25 @@ pps_image_get_id (PpsImage *image)
 }
 
 /**
- * pps_image_get_pixbuf:
+ * pps_image_get_texture:
  * @image: an #PpsImage
  *
- * Returns: (transfer none): a #GdkPixbuf
+ * Returns: (transfer none): a #GdkTexture
  */
-GdkPixbuf *
-pps_image_get_pixbuf (PpsImage *image)
+GdkTexture *
+pps_image_get_texture (PpsImage *image)
 {
 	PpsImagePrivate *priv;
 	g_return_val_if_fail (PPS_IS_IMAGE (image), NULL);
 	priv = GET_PRIVATE (image);
-	g_return_val_if_fail (GDK_IS_PIXBUF (priv->pixbuf), NULL);
+	g_return_val_if_fail (GDK_IS_TEXTURE (priv->texture), NULL);
 
-	return priv->pixbuf;
+	return priv->texture;
 }
 
 const gchar *
 pps_image_save_tmp (PpsImage *image,
-                    GdkPixbuf *pixbuf)
+                    GdkTexture *texture)
 {
 	GError *error = NULL;
 	gchar *filename = NULL;
@@ -137,7 +138,7 @@ pps_image_save_tmp (PpsImage *image,
 	int fd;
 
 	g_return_val_if_fail (PPS_IS_IMAGE (image), NULL);
-	g_return_val_if_fail (GDK_IS_PIXBUF (pixbuf), NULL);
+	g_return_val_if_fail (GDK_IS_TEXTURE (texture), NULL);
 
 	priv = GET_PRIVATE (image);
 
@@ -147,9 +148,7 @@ pps_image_save_tmp (PpsImage *image,
 	if ((fd = pps_mkstemp ("image.XXXXXX.png", &filename, &error)) == -1)
 		goto had_error;
 
-	gdk_pixbuf_save (pixbuf, filename,
-	                 "png", &error,
-	                 "compression", "3", NULL);
+	gdk_texture_save_to_png (texture, filename);
 	close (fd);
 
 	if (!error) {

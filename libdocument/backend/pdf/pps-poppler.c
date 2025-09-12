@@ -488,7 +488,7 @@ make_thumbnail_for_page (PopplerPage *poppler_page,
 	return texture;
 }
 
-static GdkTexture*
+static GdkTexture *
 pdf_document_get_thumbnail (PpsDocument *document,
                             PpsRenderContext *rc)
 {
@@ -1469,12 +1469,12 @@ pdf_document_images_get_image_mapping (PpsDocumentImages *document_images,
 	return mapping_list_result;
 }
 
-static GdkPixbuf *
+static GdkTexture *
 pdf_document_images_get_image (PpsDocumentImages *document_images,
                                PpsImage *image)
 {
 	PdfDocument *self = PDF_DOCUMENT (document_images);
-	GdkPixbuf *retval = NULL;
+	GdkTexture *retval = NULL;
 	PopplerPage *poppler_page;
 	cairo_surface_t *surface;
 
@@ -1485,7 +1485,7 @@ pdf_document_images_get_image (PpsDocumentImages *document_images,
 
 	surface = poppler_page_get_image (poppler_page, pps_image_get_id (image));
 	if (surface) {
-		retval = pps_document_misc_pixbuf_from_surface (surface);
+		retval = pps_document_misc_texture_from_surface (surface);
 		cairo_surface_destroy (surface);
 	}
 

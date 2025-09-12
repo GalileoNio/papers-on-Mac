@@ -531,9 +531,9 @@ render_pixbuf_size_prepared_cb (GdkPixbufLoader *loader,
 /* This function assumes that the caller has already acquired the necessary lock.
  * If called independently, ensure proper synchronization before invoking it.
  */
-static GdkPixbuf *
-comics_document_render_pixbuf (PpsDocument *document,
-                               PpsRenderContext *rc)
+static cairo_surface_t *
+comics_document_render_surface (PpsDocument *document,
+                                PpsRenderContext *rc)
 {
 	GdkPixbufLoader *loader;
 	GdkPixbuf *tmp_pixbuf;
@@ -601,7 +601,7 @@ comics_document_render_pixbuf (PpsDocument *document,
 	}
 	g_object_unref (loader);
 
-	return rotated_pixbuf;
+	return pps_document_misc_surface_from_pixbuf (rotated_pixbuf);
 }
 
 static cairo_surface_t *
@@ -609,19 +609,11 @@ comics_document_render (PpsDocument *document,
                         PpsRenderContext *rc)
 {
 	ComicsDocument *comics_document = COMICS_DOCUMENT (document);
-	GdkPixbuf *pixbuf;
 	cairo_surface_t *surface;
 
 	g_rw_lock_reader_lock (&comics_document->rwlock);
 
-	pixbuf = comics_document_render_pixbuf (document, rc);
-	if (!pixbuf) {
-		g_rw_lock_reader_unlock (&comics_document->rwlock);
-		return NULL;
-	}
-
-	surface = pps_document_misc_surface_from_pixbuf (pixbuf);
-	g_clear_object (&pixbuf);
+	surface = comics_document_render_surface (document, rc);
 
 	g_rw_lock_reader_unlock (&comics_document->rwlock);
 

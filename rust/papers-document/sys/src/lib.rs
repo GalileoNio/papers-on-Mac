@@ -504,7 +504,7 @@ pub struct PpsDocumentClass {
         ) -> *mut cairo::cairo_surface_t,
     >,
     pub get_thumbnail: Option<
-        unsafe extern "C" fn(*mut PpsDocument, *mut PpsRenderContext) -> *mut gdk_pixbuf::GdkPixbuf,
+        unsafe extern "C" fn(*mut PpsDocument, *mut PpsRenderContext) -> *mut gdk::GdkTexture,
     >,
     pub get_thumbnail_surface: Option<
         unsafe extern "C" fn(
@@ -676,9 +676,8 @@ pub struct PpsDocumentImagesInterface {
     pub base_iface: gobject::GTypeInterface,
     pub get_image_mapping:
         Option<unsafe extern "C" fn(*mut PpsDocumentImages, *mut PpsPage) -> *mut PpsMappingList>,
-    pub get_image: Option<
-        unsafe extern "C" fn(*mut PpsDocumentImages, *mut PpsImage) -> *mut gdk_pixbuf::GdkPixbuf,
-    >,
+    pub get_image:
+        Option<unsafe extern "C" fn(*mut PpsDocumentImages, *mut PpsImage) -> *mut gdk::GdkTexture>,
 }
 
 impl ::std::fmt::Debug for PpsDocumentImagesInterface {
@@ -2690,10 +2689,6 @@ extern "C" {
         document: *mut PpsDocument,
         rc: *mut PpsRenderContext,
     ) -> *mut gdk::GdkTexture;
-    pub fn pps_document_get_thumbnail_surface(
-        document: *mut PpsDocument,
-        rc: *mut PpsRenderContext,
-    ) -> *mut cairo::cairo_surface_t;
     pub fn pps_document_get_title(document: *mut PpsDocument) -> *const c_char;
     pub fn pps_document_get_uri(document: *mut PpsDocument) -> *const c_char;
     pub fn pps_document_has_text_page_labels(document: *mut PpsDocument) -> gboolean;
@@ -2713,7 +2708,7 @@ extern "C" {
     pub fn pps_document_render(
         document: *mut PpsDocument,
         rc: *mut PpsRenderContext,
-    ) -> *mut cairo::cairo_surface_t;
+    ) -> *mut gdk::GdkTexture;
     pub fn pps_document_save(
         document: *mut PpsDocument,
         uri: *const c_char,
@@ -2764,15 +2759,13 @@ extern "C" {
     //=========================================================================
     pub fn pps_image_get_type() -> GType;
     pub fn pps_image_new(page: c_int, img_id: c_int) -> *mut PpsImage;
-    pub fn pps_image_new_from_pixbuf(pixbuf: *mut gdk_pixbuf::GdkPixbuf) -> *mut PpsImage;
+    pub fn pps_image_new_from_texture(texture: *mut gdk::GdkTexture) -> *mut PpsImage;
     pub fn pps_image_get_id(image: *mut PpsImage) -> c_int;
     pub fn pps_image_get_page(image: *mut PpsImage) -> c_int;
-    pub fn pps_image_get_pixbuf(image: *mut PpsImage) -> *mut gdk_pixbuf::GdkPixbuf;
+    pub fn pps_image_get_texture(image: *mut PpsImage) -> *mut gdk::GdkTexture;
     pub fn pps_image_get_tmp_uri(image: *mut PpsImage) -> *const c_char;
-    pub fn pps_image_save_tmp(
-        image: *mut PpsImage,
-        pixbuf: *mut gdk_pixbuf::GdkPixbuf,
-    ) -> *const c_char;
+    pub fn pps_image_save_tmp(image: *mut PpsImage, texture: *mut gdk::GdkTexture)
+        -> *const c_char;
 
     //=========================================================================
     // PpsLayer
@@ -3144,7 +3137,7 @@ extern "C" {
     pub fn pps_document_images_get_image(
         document_images: *mut PpsDocumentImages,
         image: *mut PpsImage,
-    ) -> *mut gdk_pixbuf::GdkPixbuf;
+    ) -> *mut gdk::GdkTexture;
     pub fn pps_document_images_get_image_mapping(
         document_images: *mut PpsDocumentImages,
         page: *mut PpsPage,
