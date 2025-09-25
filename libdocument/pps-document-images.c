@@ -6,6 +6,7 @@
  */
 
 #include "pps-document-images.h"
+#include "gdk/gdk.h"
 #include <config.h>
 
 G_DEFINE_INTERFACE (PpsDocumentImages, pps_document_images, 0)
@@ -29,9 +30,9 @@ pps_document_images_get_image_mapping (PpsDocumentImages *document_images,
  * @document_images: an #PpsDocumentImages
  * @image: an #PpsImage
  *
- * Returns: (transfer full): a #GdkPixbuf
+ * Returns: (transfer full): a #GdkTexture
  */
-GdkPixbuf *
+GdkTexture *
 pps_document_images_get_image (PpsDocumentImages *document_images,
                                PpsImage *image)
 {

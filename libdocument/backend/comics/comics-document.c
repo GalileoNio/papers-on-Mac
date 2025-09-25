@@ -531,9 +531,9 @@ render_pixbuf_size_prepared_cb (GdkPixbufLoader *loader,
 /* This function assumes that the caller has already acquired the necessary lock.
  * If called independently, ensure proper synchronization before invoking it.
  */
-static GdkPixbuf *
-comics_document_render_pixbuf (PpsDocument *document,
-                               PpsRenderContext *rc)
+static cairo_surface_t *
+comics_document_render_surface (PpsDocument *document,
+                                PpsRenderContext *rc)
 {
 	GdkPixbufLoader *loader;
 	GdkPixbuf *tmp_pixbuf;
@@ -541,6 +541,7 @@ comics_document_render_pixbuf (PpsDocument *document,
 	ComicsDocument *comics_document = COMICS_DOCUMENT (document);
 	const char *page_path;
 	GError *error = NULL;
+	const char *name;
 
 	page_path = g_ptr_array_index (comics_document->page_names, rc->page->index);
 
@@ -556,39 +557,39 @@ comics_document_render_pixbuf (PpsDocument *document,
 	                  rc);
 
 	while (1) {
-		const char *name;
-
 		if (!pps_archive_read_next_header (comics_document->archive, &error)) {
 			if (error != NULL) {
 				g_warning ("Fatal error handling archive (%s): %s", G_STRFUNC, error->message);
 				g_error_free (error);
 			}
-			break;
+			return NULL;
 		}
 
 		name = pps_archive_get_entry_pathname (comics_document->archive);
 		if (g_strcmp0 (name, page_path) == 0) {
-			size_t size = pps_archive_get_entry_size (comics_document->archive);
-			char *buf;
-			ssize_t read;
-
-			buf = g_malloc (size);
-			read = pps_archive_read_data (comics_document->archive, buf, size, &error);
-			if (read <= 0) {
-				if (read < 0) {
-					g_warning ("Fatal error reading '%s' in archive: %s", name, error->message);
-					g_error_free (error);
-				} else {
-					g_warning ("Read an empty file from the archive");
-				}
-			} else {
-				gdk_pixbuf_loader_write (loader, (guchar *) buf, size, NULL);
-			}
-			g_free (buf);
-			gdk_pixbuf_loader_close (loader, NULL);
+			// found the page we want to render
 			break;
 		}
 	}
+
+	size_t size = pps_archive_get_entry_size (comics_document->archive);
+	char *buf;
+	ssize_t read;
+
+	buf = g_malloc (size);
+	read = pps_archive_read_data (comics_document->archive, buf, size, &error);
+	if (read <= 0) {
+		if (read < 0) {
+			g_warning ("Fatal error reading '%s' in archive: %s", name, error->message);
+			g_error_free (error);
+		} else {
+			g_warning ("Read an empty file from the archive");
+		}
+	} else {
+		gdk_pixbuf_loader_write (loader, (guchar *) buf, size, NULL);
+	}
+	g_free (buf);
+	gdk_pixbuf_loader_close (loader, NULL);
 
 	tmp_pixbuf = gdk_pixbuf_loader_get_pixbuf (loader);
 	if (tmp_pixbuf) {
@@ -600,7 +601,7 @@ comics_document_render_pixbuf (PpsDocument *document,
 	}
 	g_object_unref (loader);
 
-	return rotated_pixbuf;
+	return pps_document_misc_surface_from_pixbuf (rotated_pixbuf);
 }
 
 static cairo_surface_t *
@@ -608,19 +609,11 @@ comics_document_render (PpsDocument *document,
                         PpsRenderContext *rc)
 {
 	ComicsDocument *comics_document = COMICS_DOCUMENT (document);
-	GdkPixbuf *pixbuf;
 	cairo_surface_t *surface;
 
 	g_rw_lock_reader_lock (&comics_document->rwlock);
 
-	pixbuf = comics_document_render_pixbuf (document, rc);
-	if (!pixbuf) {
-		g_rw_lock_reader_unlock (&comics_document->rwlock);
-		return NULL;
-	}
-
-	surface = pps_document_misc_surface_from_pixbuf (pixbuf);
-	g_clear_object (&pixbuf);
+	surface = comics_document_render_surface (document, rc);
 
 	g_rw_lock_reader_unlock (&comics_document->rwlock);
 

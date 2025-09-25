@@ -24,11 +24,15 @@ impl Image {
         unsafe { from_glib_full(ffi::pps_image_new(page, img_id)) }
     }
 
-    #[doc(alias = "pps_image_new_from_pixbuf")]
-    #[doc(alias = "new_from_pixbuf")]
-    pub fn from_pixbuf(pixbuf: &gdk_pixbuf::Pixbuf) -> Image {
+    #[doc(alias = "pps_image_new_from_texture")]
+    #[doc(alias = "new_from_texture")]
+    pub fn from_texture(texture: &impl IsA<gdk::Texture>) -> Image {
         assert_initialized_main_thread!();
-        unsafe { from_glib_full(ffi::pps_image_new_from_pixbuf(pixbuf.to_glib_none().0)) }
+        unsafe {
+            from_glib_full(ffi::pps_image_new_from_texture(
+                texture.as_ref().to_glib_none().0,
+            ))
+        }
     }
 }
 
@@ -45,10 +49,10 @@ pub trait ImageExt: IsA<Image> + 'static {
         unsafe { ffi::pps_image_get_page(self.as_ref().to_glib_none().0) }
     }
 
-    #[doc(alias = "pps_image_get_pixbuf")]
-    #[doc(alias = "get_pixbuf")]
-    fn pixbuf(&self) -> Option<gdk_pixbuf::Pixbuf> {
-        unsafe { from_glib_none(ffi::pps_image_get_pixbuf(self.as_ref().to_glib_none().0)) }
+    #[doc(alias = "pps_image_get_texture")]
+    #[doc(alias = "get_texture")]
+    fn texture(&self) -> Option<gdk::Texture> {
+        unsafe { from_glib_none(ffi::pps_image_get_texture(self.as_ref().to_glib_none().0)) }
     }
 
     #[doc(alias = "pps_image_get_tmp_uri")]
@@ -58,11 +62,11 @@ pub trait ImageExt: IsA<Image> + 'static {
     }
 
     #[doc(alias = "pps_image_save_tmp")]
-    fn save_tmp(&self, pixbuf: &gdk_pixbuf::Pixbuf) -> Option<glib::GString> {
+    fn save_tmp(&self, texture: &impl IsA<gdk::Texture>) -> Option<glib::GString> {
         unsafe {
             from_glib_none(ffi::pps_image_save_tmp(
                 self.as_ref().to_glib_none().0,
-                pixbuf.to_glib_none().0,
+                texture.as_ref().to_glib_none().0,
             ))
         }
     }

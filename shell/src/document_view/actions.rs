@@ -1,24 +1,8 @@
 use super::*;
 
 use crate::document_view::enums::AnnotationColor;
-use gtk::gdk::gdk_pixbuf;
 use papers_document::{AnnotationTextMarkupType, DocumentImages, DocumentSignatures};
 use papers_view::annotations_context::AddAnnotationData;
-
-fn gdk_pixbuf_format_by_extension(uri: &str) -> Option<gdk_pixbuf::PixbufFormat> {
-    for format in gdk_pixbuf::Pixbuf::formats()
-        .iter()
-        .filter(|f| !f.is_disabled() && f.is_writable())
-    {
-        for ext in format.extensions() {
-            if uri.ends_with(ext.as_str()) {
-                return Some(format.clone());
-            }
-        }
-    }
-
-    None
-}
 
 impl imp::PpsDocumentView {
     pub(crate) fn set_action_enabled(&self, name: &str, enabled: bool) {
@@ -815,18 +799,6 @@ impl imp::PpsDocumentView {
         self.save_as();
     }
 
-    fn create_file_from_uri_for_format(uri: &str, format: &gdk_pixbuf::PixbufFormat) -> gio::File {
-        let extensions = format.extensions();
-
-        for ext in extensions.iter() {
-            if uri.ends_with(ext.as_str()) {
-                return gio::File::for_uri(uri);
-            }
-        }
-
-        gio::File::for_uri(&format!("{}.{}", uri, extensions[0]))
-    }
-
     fn cmd_save_image_as(&self) {
         let Some(image) = self.image.borrow().clone() else {
             return;
@@ -858,43 +830,15 @@ impl imp::PpsDocumentView {
 
                 obj.file_dialog_save_folder(Some(&file), UserDirectory::Pictures);
 
-                let uri = file.uri();
-                let mut format = gdk_pixbuf_format_by_extension(&uri);
-
-                if format.is_none()
-                    && file
-                        .path()
-                        .map(|p| p.extension().is_some())
-                        .unwrap_or_default()
-                {
-                    // no extension found and no extension provided within uri
-                    format = gdk_pixbuf_format_by_extension(".png").or(
-                        // no .png support, try .jpeg
-                        gdk_pixbuf_format_by_extension(".jpeg"),
-                    );
-                }
-
-                let Some(format) = format else {
-                    obj.error_message(
-                        None,
-                        &gettext("Couldn’t find appropriate format to save image"),
-                    );
-                    return;
-                };
-
-                let target_file = Self::create_file_from_uri_for_format(&uri, &format);
-
-                let pixbuf = obj
+                let texture = obj
                     .document()
                     .and_dynamic_cast::<DocumentImages>()
                     .ok()
                     .and_then(|d| d.image(&image))
                     .unwrap();
 
-                if let Err(e) = obj.save_file(&target_file, |target| {
-                    pixbuf.savev(target.path().unwrap(), &format.name().unwrap(), &[])
-                }) {
-                    obj.error_message(Some(&e), &gettext("The image could not be saved."));
+                if let Err(e) = texture.save_to_png(file.path().unwrap()) {
+                    obj.error_message(None, &gettext("The image could not be saved."));
                     return;
                 }
             }
@@ -907,13 +851,14 @@ impl imp::PpsDocumentView {
         };
         let clipboard = self.obj().clipboard();
 
-        let pixbuf = self
+        let texture = self
             .document()
             .and_dynamic_cast::<papers_document::DocumentImages>()
             .unwrap()
-            .image(&image);
+            .image(&image)
+            .unwrap();
 
-        clipboard.set_texture(&gdk::Texture::for_pixbuf(&pixbuf.unwrap()))
+        clipboard.set_texture(&texture)
     }
 
     fn annot_properties_dialog_response(&self, dialog: &PpsAnnotationPropertiesDialog) {

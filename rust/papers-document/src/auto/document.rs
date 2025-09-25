@@ -276,7 +276,7 @@ pub trait DocumentExt: IsA<Document> + 'static {
 
     #[doc(alias = "pps_document_get_thumbnail")]
     #[doc(alias = "get_thumbnail")]
-    fn thumbnail(&self, rc: &impl IsA<RenderContext>) -> Option<gdk_pixbuf::Pixbuf> {
+    fn thumbnail(&self, rc: &impl IsA<RenderContext>) -> Option<gdk::Texture> {
         unsafe {
             from_glib_full(ffi::pps_document_get_thumbnail(
                 self.as_ref().to_glib_none().0,
@@ -284,12 +284,6 @@ pub trait DocumentExt: IsA<Document> + 'static {
             ))
         }
     }
-
-    //#[doc(alias = "pps_document_get_thumbnail_surface")]
-    //#[doc(alias = "get_thumbnail_surface")]
-    //fn thumbnail_surface(&self, rc: &impl IsA<RenderContext>) -> /*Ignored*/Option<cairo::Surface> {
-    //    unsafe { TODO: call ffi:pps_document_get_thumbnail_surface() }
-    //}
 
     #[doc(alias = "pps_document_get_title")]
     #[doc(alias = "get_title")]
@@ -355,10 +349,15 @@ pub trait DocumentExt: IsA<Document> + 'static {
         }
     }
 
-    //#[doc(alias = "pps_document_render")]
-    //fn render(&self, rc: &impl IsA<RenderContext>) -> /*Ignored*/Option<cairo::Surface> {
-    //    unsafe { TODO: call ffi:pps_document_render() }
-    //}
+    #[doc(alias = "pps_document_render")]
+    fn render(&self, rc: &impl IsA<RenderContext>) -> Option<gdk::Texture> {
+        unsafe {
+            from_glib_none(ffi::pps_document_render(
+                self.as_ref().to_glib_none().0,
+                rc.as_ref().to_glib_none().0,
+            ))
+        }
+    }
 
     #[doc(alias = "pps_document_save")]
     fn save(&self, uri: &str) -> Result<(), glib::Error> {

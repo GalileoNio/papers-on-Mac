@@ -22,7 +22,7 @@ impl DocumentImages {
 pub trait DocumentImagesExt: IsA<DocumentImages> + 'static {
     #[doc(alias = "pps_document_images_get_image")]
     #[doc(alias = "get_image")]
-    fn image(&self, image: &impl IsA<Image>) -> Option<gdk_pixbuf::Pixbuf> {
+    fn image(&self, image: &impl IsA<Image>) -> Option<gdk::Texture> {
         unsafe {
             from_glib_full(ffi::pps_document_images_get_image(
                 self.as_ref().to_glib_none().0,

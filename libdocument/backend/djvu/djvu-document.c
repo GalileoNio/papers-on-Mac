@@ -9,6 +9,8 @@
 #include "djvu-document.h"
 #include "djvu-links.h"
 #include "djvu-text-page.h"
+#include "gdk/gdk.h"
+#include "glib-object.h"
 #include "pps-document-find.h"
 #include "pps-document-info.h"
 #include "pps-document-links.h"
@@ -19,7 +21,6 @@
 #include "pps-selection.h"
 #include <config.h>
 
-#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <glib.h>
 #include <glib/gi18n-lib.h>
 #include <string.h>
@@ -458,15 +459,18 @@ djvu_document_get_page_label (PpsDocument *document,
 	return label;
 }
 
-static GdkPixbuf *
+static GdkTexture *
 djvu_document_get_thumbnail (PpsDocument *document,
                              PpsRenderContext *rc)
 {
 	DjvuDocument *djvu_document = DJVU_DOCUMENT (document);
-	GdkPixbuf *pixbuf, *rotated_pixbuf;
+	GBytes *bytes;
+	GdkMemoryTextureBuilder *builder;
+	GdkTexture *texture;
 	gdouble page_width, page_height;
 	gint thumb_width, thumb_height;
 	guchar *pixels;
+	gsize stride;
 
 	g_rw_lock_reader_lock (&djvu_document->rwlock);
 
@@ -478,10 +482,12 @@ djvu_document_get_thumbnail (PpsDocument *document,
 	pps_render_context_compute_scaled_size (rc, page_width, page_height,
 	                                        &thumb_width, &thumb_height);
 
-	pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, FALSE, 8,
-	                         thumb_width, thumb_height);
-	gdk_pixbuf_fill (pixbuf, 0xffffffff);
-	pixels = gdk_pixbuf_get_pixels (pixbuf);
+	/* Always align rows to 32-bit boundaries */
+	/* https://gitlab.gnome.org/GNOME/gdk-pixbuf/-/blob/fbc4b785911fb9a900adf1d2a6b73b02ee2304c5/gdk-pixbuf/gdk-pixbuf.c#L596 */
+	stride = (thumb_width * 3 + 3) & ~3;
+	pixels = g_try_malloc0_n (thumb_height, stride);
+	if (!pixels)
+		return NULL;
 
 	while (ddjvu_thumbnail_status (djvu_document->d_document, rc->page->index, 1) < DDJVU_JOB_OK)
 		djvu_handle_events (djvu_document, TRUE, NULL);
@@ -489,15 +495,26 @@ djvu_document_get_thumbnail (PpsDocument *document,
 	ddjvu_thumbnail_render (djvu_document->d_document, rc->page->index,
 	                        &thumb_width, &thumb_height,
 	                        djvu_document->thumbs_format,
-	                        gdk_pixbuf_get_rowstride (pixbuf),
+	                        stride,
 	                        (gchar *) pixels);
-
-	rotated_pixbuf = gdk_pixbuf_rotate_simple (pixbuf, 360 - rc->rotation);
-	g_object_unref (pixbuf);
 
 	g_rw_lock_reader_unlock (&djvu_document->rwlock);
 
-	return rotated_pixbuf;
+	// build a GdkTexture in memory
+	bytes = g_bytes_new_take(pixels, stride * thumb_height);
+	builder = gdk_memory_texture_builder_new ();
+	gdk_memory_texture_builder_set_bytes (builder, bytes);
+	gdk_memory_texture_builder_set_stride( builder, stride);
+	gdk_memory_texture_builder_set_height (builder, thumb_height);
+	gdk_memory_texture_builder_set_width (builder, thumb_width);
+	gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_R8G8B8);
+	gdk_memory_texture_builder_set_color_state(builder, gdk_color_state_get_srgb ());
+	texture = gdk_memory_texture_builder_build (builder);
+
+	g_object_unref (builder);
+	g_bytes_unref (bytes);
+
+	return texture;
 }
 
 static cairo_surface_t *
