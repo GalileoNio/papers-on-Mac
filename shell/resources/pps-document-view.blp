@@ -142,7 +142,6 @@ template $PpsDocumentView: Adw.BreakpointBin {
                 };
 
                 sidebar: "sidebar";
-                annot-activated => $sidebar_annots_annot_activated() swapped;
               };
             }
 
@@ -180,6 +179,7 @@ template $PpsDocumentView: Adw.BreakpointBin {
 
         $PpsFindSidebar find_sidebar {
           document-model: "model";
+          sidebar: "sidebar";
         }
       };
     };

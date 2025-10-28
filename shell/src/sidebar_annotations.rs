@@ -1,8 +1,6 @@
 use crate::deps::*;
-use papers_document::{Annotation, AnnotationMarkup, DocumentAnnotations};
+use papers_document::{AnnotationMarkup, DocumentAnnotations};
 use papers_view::AnnotationsContext;
-
-use gtk::graphene;
 
 mod imp {
     use super::*;
@@ -18,10 +16,6 @@ mod imp {
         list_view: TemplateChild<gtk::ListView>,
         #[template_child]
         stack: TemplateChild<adw::ViewStack>,
-        #[template_child]
-        popup: TemplateChild<gtk::PopoverMenu>,
-        #[template_child]
-        selection_model: TemplateChild<gtk::SingleSelection>,
     }
 
     #[glib::object_subclass]
@@ -41,28 +35,7 @@ mod imp {
     }
 
     #[glib::derived_properties]
-    impl ObjectImpl for PpsSidebarAnnotations {
-        fn signals() -> &'static [Signal] {
-            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
-            SIGNALS.get_or_init(|| {
-                vec![Signal::builder("annot-activated")
-                    .run_last()
-                    .action()
-                    .param_types([Annotation::static_type()])
-                    .build()]
-            })
-        }
-
-        fn constructed(&self) {
-            self.obj().connect_closure(
-                "annot-activated",
-                true,
-                glib::closure_local!(move |obj: super::PpsSidebarAnnotations, _: Annotation| {
-                    obj.navigate_to_view();
-                }),
-            );
-        }
-    }
+    impl ObjectImpl for PpsSidebarAnnotations {}
 
     impl WidgetImpl for PpsSidebarAnnotations {}
 
@@ -85,8 +58,10 @@ mod imp {
                 return;
             }
 
-            let binding = context.as_ref().and_then(|context| context.annots_model());
-            let model = binding.as_ref().unwrap();
+            let model = context
+                .as_ref()
+                .and_then(|context| context.annots_model())
+                .unwrap();
 
             model.connect_items_changed(glib::clone!(
                 #[weak(rename_to = obj)]
@@ -100,7 +75,25 @@ mod imp {
                 }
             ));
 
-            self.selection_model.set_model(Some(model));
+            model.connect_selected_item_notify(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                #[weak]
+                model,
+                move |_| {
+                    let position = model.selected();
+                    if position != gtk::INVALID_LIST_POSITION {
+                        obj.list_view
+                            .scroll_to(
+                                position,
+                                gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT,
+                                None,
+                            );
+                    }
+                }
+            ));
+
+            self.list_view.set_model(Some(&model));
 
             self.annotations_context.replace(context);
         }
@@ -108,52 +101,6 @@ mod imp {
         #[template_callback]
         fn list_view_factory_setup(&self, item: &gtk::ListItem, _factory: &gtk::ListItemFactory) {
             let row = PpsSidebarAnnotationsRow::new();
-
-            let gesture = gtk::GestureClick::builder().button(0).build();
-
-            gesture.connect_pressed(glib::clone!(
-                #[weak(rename_to = obj)]
-                self,
-                #[weak]
-                item,
-                move |gesture, _, x, y| {
-                    let annot = item.item().and_downcast::<AnnotationMarkup>().unwrap();
-
-                    match gesture.current_button() {
-                        gdk::BUTTON_PRIMARY => {
-                            obj.obj().emit_by_name::<()>("annot-activated", &[&annot])
-                        }
-                        gdk::BUTTON_SECONDARY => {
-                            let document_view = obj
-                                .obj()
-                                .ancestor(PpsDocumentView::static_type())
-                                .and_downcast::<PpsDocumentView>()
-                                .unwrap();
-                            let row = item.child().unwrap();
-
-                            document_view.handle_annot_popup(&annot);
-
-                            let point = row
-                                .compute_point(
-                                    &obj.popup.parent().unwrap(),
-                                    &graphene::Point::new(x as f32, y as f32),
-                                )
-                                .unwrap();
-
-                            obj.popup.set_pointing_to(Some(&gdk::Rectangle::new(
-                                point.x() as i32,
-                                point.y() as i32,
-                                1,
-                                1,
-                            )));
-                            obj.popup.popup();
-                        }
-                        _ => (),
-                    }
-                }
-            ));
-
-            row.add_controller(gesture);
             item.set_child(Some(&row));
         }
 
@@ -172,6 +119,26 @@ mod imp {
 
             row.set_document(document);
             row.set_annotation(annot);
+        }
+
+        #[template_callback]
+        fn list_view_row_activated(&self, position: u32) {
+            let model = self
+                .annotations_context()
+                .and_then(|context| context.annots_model())
+                .unwrap();
+
+            // HACK: re-select item to let the view scroll after activation
+            let freeze_guard = model.freeze_notify();
+            model.set_selected(gtk::INVALID_LIST_POSITION);
+            self.list_view.scroll_to(
+                position,
+                gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT,
+                None,
+            );
+            drop(freeze_guard);
+
+            self.obj().navigate_to_view();
         }
     }
 }

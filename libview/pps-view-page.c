@@ -307,7 +307,7 @@ show_annots_border (GtkSnapshot *snapshot,
 	PpsViewPagePrivate *priv = GET_PRIVATE (page);
 	GdkRGBA color = { 0, 1, 1, 1 };
 	GListModel *model =
-	    pps_annotations_context_get_annots_model (priv->annots_context);
+	    G_LIST_MODEL (pps_annotations_context_get_annots_model (priv->annots_context));
 
 	// To make this generic, in the future we should have an interface
 	// to get areas, instead of the Mapping. See #382
@@ -1457,7 +1457,8 @@ pps_view_page_setup (PpsViewPage *page,
 	if (priv->search_context != NULL) {
 		g_signal_connect_swapped (priv->search_context, "finished",
 		                          G_CALLBACK (search_results_changed_cb), page);
-		g_signal_connect_swapped (priv->search_context, "result-activated",
+		g_signal_connect_swapped (pps_search_context_get_result_model (priv->search_context),
+		                          "notify::selected-item",
 		                          G_CALLBACK (search_results_changed_cb), page);
 		g_signal_connect_swapped (priv->search_context, "notify::active",
 		                          G_CALLBACK (gtk_widget_queue_draw), page);
