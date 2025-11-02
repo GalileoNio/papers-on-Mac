@@ -850,6 +850,9 @@ impl PpsDocumentView {
     pub fn focus_view(&self) {
         self.imp().view.grab_focus();
     }
+    pub fn is_sidebar_visible(&self) -> bool {
+        self.imp().split_view.shows_sidebar()
+    }
 }
 
 impl Default for PpsDocumentView {

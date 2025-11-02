@@ -689,11 +689,26 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("show-document-menu")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_show_document_menu();
+                    }
+                ))
+                .build(),
         ];
 
         let group = self.document_action_group.clone();
         group.add_action_entries(actions);
         self.obj().insert_action_group("doc", Some(&group));
+    }
+
+    fn cmd_show_document_menu(&self) {
+        if let Some(popover) = self.document_menu_button.popover() {
+            popover.popup();
+        }
     }
 
     fn cmd_file_properties(&self) {
