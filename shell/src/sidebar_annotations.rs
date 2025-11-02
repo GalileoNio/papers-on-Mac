@@ -2,8 +2,6 @@ use crate::deps::*;
 use papers_document::{Annotation, AnnotationMarkup, DocumentAnnotations};
 use papers_view::AnnotationsContext;
 
-use gtk::graphene;
-
 mod imp {
     use super::*;
 
@@ -18,8 +16,6 @@ mod imp {
         list_view: TemplateChild<gtk::ListView>,
         #[template_child]
         stack: TemplateChild<adw::ViewStack>,
-        #[template_child]
-        popup: TemplateChild<gtk::PopoverMenu>,
         #[template_child]
         selection_model: TemplateChild<gtk::SingleSelection>,
     }
@@ -51,16 +47,6 @@ mod imp {
                     .param_types([Annotation::static_type()])
                     .build()]
             })
-        }
-
-        fn constructed(&self) {
-            self.obj().connect_closure(
-                "annot-activated",
-                true,
-                glib::closure_local!(move |obj: super::PpsSidebarAnnotations, _: Annotation| {
-                    obj.navigate_to_view();
-                }),
-            );
         }
     }
 
@@ -108,52 +94,6 @@ mod imp {
         #[template_callback]
         fn list_view_factory_setup(&self, item: &gtk::ListItem, _factory: &gtk::ListItemFactory) {
             let row = PpsSidebarAnnotationsRow::new();
-
-            let gesture = gtk::GestureClick::builder().button(0).build();
-
-            gesture.connect_pressed(glib::clone!(
-                #[weak(rename_to = obj)]
-                self,
-                #[weak]
-                item,
-                move |gesture, _, x, y| {
-                    let annot = item.item().and_downcast::<AnnotationMarkup>().unwrap();
-
-                    match gesture.current_button() {
-                        gdk::BUTTON_PRIMARY => {
-                            obj.obj().emit_by_name::<()>("annot-activated", &[&annot])
-                        }
-                        gdk::BUTTON_SECONDARY => {
-                            let document_view = obj
-                                .obj()
-                                .ancestor(PpsDocumentView::static_type())
-                                .and_downcast::<PpsDocumentView>()
-                                .unwrap();
-                            let row = item.child().unwrap();
-
-                            document_view.handle_annot_popup(&annot);
-
-                            let point = row
-                                .compute_point(
-                                    &obj.popup.parent().unwrap(),
-                                    &graphene::Point::new(x as f32, y as f32),
-                                )
-                                .unwrap();
-
-                            obj.popup.set_pointing_to(Some(&gdk::Rectangle::new(
-                                point.x() as i32,
-                                point.y() as i32,
-                                1,
-                                1,
-                            )));
-                            obj.popup.popup();
-                        }
-                        _ => (),
-                    }
-                }
-            ));
-
-            row.add_controller(gesture);
             item.set_child(Some(&row));
         }
 
@@ -172,6 +112,21 @@ mod imp {
 
             row.set_document(document);
             row.set_annotation(annot);
+        }
+
+        #[template_callback]
+        fn list_view_row_activated(&self, position: u32) {
+            let model = self
+                .annotations_context()
+                .and_then(|context| context.annots_model())
+                .unwrap();
+            let annot = model
+                .item(position)
+                .and_downcast::<AnnotationMarkup>()
+                .unwrap();
+
+            self.obj().emit_by_name::<()>("annot-activated", &[&annot]);
+            self.obj().navigate_to_view();
         }
     }
 }
