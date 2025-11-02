@@ -159,6 +159,15 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("show-primary-menu")
+                .activate(glib::clone!(
+                    #[weak]
+                    self,
+                    move |_, _, _| {
+                        self.cmd_show_primary_menu();
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("show-properties")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -1076,4 +1085,10 @@ impl imp::PpsDocumentView {
             }
         ));
     }
+
+    fn cmd_show_primary_menu(&self) {
+    if !self.split_view.shows_sidebar() {
+        self.split_view.set_show_sidebar(true);
+    }
+}
 }

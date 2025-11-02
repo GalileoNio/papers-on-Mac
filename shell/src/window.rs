@@ -114,11 +114,10 @@ mod imp {
             self.setup_actions();
             let app = self.obj().application().unwrap();
 
-            // Bind F8 to our NEW document menu action
-            app.set_accels_for_action("doc.show-document-menu", &["F8"]);
+        // Updated F8 and F10 bindings
+        app.set_accels_for_action("doc.show-document-menu", &["F8"]);
 
-            // Bind F10 to our NEW window action
-            app.set_accels_for_action("win.show-primary-menu", &["F10"]);
+        app.set_accels_for_action("doc.show-primary-menu", &["F10"]);
 
             self.obj()
                 .change_action_state("night-mode", &self.settings.boolean("night-mode").into());
@@ -185,15 +184,7 @@ mod imp {
                 }
             }
         }
-        fn cmd_show_primary_menu(&self) {
-            let document_view = self.document_view.get();
-            if !document_view.is_sidebar_visible() {
-                document_view
-                    .activate_action("show-sidebar", Some(&true.to_variant()))
-                    .expect("Action doc.show-sidebar should exist");
-            }
-        }
-
+        
         fn set_mode(&self, mode: WindowRunMode) {
             if self.mode.get() == mode {
                 return;
@@ -446,15 +437,6 @@ mod imp {
                         self,
                         move |_, _, _| {
                             obj.cmd_presentation();
-                        }
-                    ))
-                    .build(),
-                gio::ActionEntryBuilder::new("show-primary-menu")
-                    .activate(glib::clone!(
-                        #[weak(rename_to = obj)]
-                        self,
-                        move |_, _, _| {
-                            obj.cmd_show_primary_menu();
                         }
                     ))
                     .build(),
