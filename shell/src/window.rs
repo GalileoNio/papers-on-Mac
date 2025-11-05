@@ -1167,6 +1167,17 @@ mod imp {
             if !obj.is_fullscreen() {
                 obj.change_action_state("fullscreen", &false.into());
             }
+
+            if let Some(metadata) = self.metadata.borrow().as_ref() {
+                metadata.set_boolean("fullscreen", obj.is_fullscreen());
+            }
+        }
+
+        #[template_callback]
+        fn window_maximized(&self) {
+            if let Some(metadata) = self.metadata.borrow().as_ref() {
+                metadata.set_boolean("window-maximized", self.obj().is_maximized());
+            }
         }
 
         #[template_callback]
