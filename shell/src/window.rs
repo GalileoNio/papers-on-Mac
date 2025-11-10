@@ -114,10 +114,10 @@ mod imp {
             self.setup_actions();
             let app = self.obj().application().unwrap();
 
-        // Updated F8 and F10 bindings
-        app.set_accels_for_action("doc.show-document-menu", &["F8"]);
+            // Updated F8 and F10 bindings
+            app.set_accels_for_action("doc.show-document-menu", &["F8"]);
 
-        app.set_accels_for_action("doc.show-primary-menu", &["F10"]);
+            app.set_accels_for_action("doc.show-primary-menu", &["F10"]);
 
             self.obj()
                 .change_action_state("night-mode", &self.settings.boolean("night-mode").into());
@@ -184,7 +184,7 @@ mod imp {
                 }
             }
         }
-        
+
         fn set_mode(&self, mode: WindowRunMode) {
             if self.mode.get() == mode {
                 return;

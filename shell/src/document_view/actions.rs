@@ -1087,8 +1087,8 @@ impl imp::PpsDocumentView {
     }
 
     fn cmd_show_primary_menu(&self) {
-    if !self.split_view.shows_sidebar() {
-        self.split_view.set_show_sidebar(true);
+        if !self.split_view.shows_sidebar() {
+            self.split_view.set_show_sidebar(true);
+        }
     }
-}
 }
