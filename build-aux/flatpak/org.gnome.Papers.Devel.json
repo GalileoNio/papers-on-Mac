@@ -10,6 +10,15 @@
     "tags": [
         "devel"
     ],
+    "add-extensions": {
+      "org.gnome.Papers.Devel.Backend": {
+          "directory": "lib/papers/6/extensions",
+          "subdirectories": true,
+          "merge-dirs": "backends",
+          "version": "master",
+          "add-ld-path": "lib"
+      }
+    },
     "copy-icon": true,
     "finish-args": [
         "--share=ipc",
@@ -47,6 +56,9 @@
         "/share/vala",
         "*.la",
         "*.a"
+    ],
+    "cleanup-commands": [
+        "mkdir /app/lib/papers/6/extensions"
     ],
     "modules": [
         {
