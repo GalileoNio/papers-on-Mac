@@ -328,11 +328,11 @@ check_job_size_and_unref (PpsPixbufCache *pixbuf_cache,
 
 	device_scale = get_device_scale (pixbuf_cache);
 	if (job_info->device_scale == device_scale) {
-		_get_page_size_for_scale_and_rotation (pps_job_get_document (job_info->job),
-		                                       PPS_JOB_RENDER_TEXTURE (job_info->job)->page,
-		                                       scale,
-		                                       PPS_JOB_RENDER_TEXTURE (job_info->job)->rotation,
-		                                       &width, &height);
+		pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+		                                                         PPS_JOB_RENDER_TEXTURE (job_info->job)->page,
+		                                                         scale,
+		                                                         PPS_JOB_RENDER_TEXTURE (job_info->job)->rotation,
+		                                                         &width, &height);
 		if (width * device_scale == PPS_JOB_RENDER_TEXTURE (job_info->job)->target_width &&
 		    height * device_scale == PPS_JOB_RENDER_TEXTURE (job_info->job)->target_height)
 			return;
@@ -407,9 +407,9 @@ pps_pixbuf_cache_get_page_size (PpsPixbufCache *pixbuf_cache,
 {
 	gint width, height;
 
-	_get_page_size_for_scale_and_rotation (pixbuf_cache->document,
-	                                       page_index, scale, rotation,
-	                                       &width, &height);
+	pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+	                                                         page_index, scale, rotation,
+	                                                         &width, &height);
 	return height * cairo_format_stride_for_width (CAIRO_FORMAT_RGB24, width);
 }
 
@@ -705,9 +705,9 @@ add_job_if_needed (PpsPixbufCache *pixbuf_cache,
 	if (job_info->job)
 		return;
 
-	_get_page_size_for_scale_and_rotation (pixbuf_cache->document,
-	                                       page, scale, rotation,
-	                                       &width, &height);
+	pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+	                                                         page, scale, rotation,
+	                                                         &width, &height);
 
 	if (job_info->texture &&
 	    job_info->device_scale == device_scale &&
@@ -1033,10 +1033,10 @@ pps_pixbuf_cache_get_selection_texture (PpsPixbufCache *pixbuf_cache,
 		}
 
 		pps_page = pps_document_get_page (pixbuf_cache->document, page);
-		_get_page_size_for_scale_and_rotation (pixbuf_cache->document,
-		                                       page,
-		                                       scale,
-		                                       0, &width, &height);
+		pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+		                                                         page,
+		                                                         scale,
+		                                                         0, &width, &height);
 
 		rc = pps_render_context_new (pps_page, 0, scale * job_info->device_scale, pps_pixbuf_cache_get_annot_flags (pixbuf_cache));
 		pps_render_context_set_target_size (rc, ceil (width * job_info->device_scale), ceil (height * job_info->device_scale));
@@ -1106,9 +1106,9 @@ pps_pixbuf_cache_get_selection_region (PpsPixbufCache *pixbuf_cache,
 
 		pps_page = pps_document_get_page (pixbuf_cache->document, page);
 
-		_get_page_size_for_scale_and_rotation (pixbuf_cache->document,
-		                                       page, scale, 0,
-		                                       &width, &height);
+		pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+		                                                         page, scale, 0,
+		                                                         &width, &height);
 
 		rc = pps_render_context_new (pps_page, 0, 0., PPS_RENDER_ANNOTS_ALL);
 		pps_render_context_set_target_size (rc, width, height);
@@ -1332,9 +1332,9 @@ pps_pixbuf_cache_reload_page (PpsPixbufCache *pixbuf_cache,
 	if (job_info == NULL)
 		return;
 
-	_get_page_size_for_scale_and_rotation (pixbuf_cache->document,
-	                                       page, scale, rotation,
-	                                       &width, &height);
+	pps_document_model_get_page_size_for_scale_and_rotation (pixbuf_cache->model,
+	                                                         page, scale, rotation,
+	                                                         &width, &height);
 	add_job (pixbuf_cache, job_info, region,
 	         width, height, page, rotation, scale,
 	         PPS_JOB_PRIORITY_URGENT, annot_flags);
