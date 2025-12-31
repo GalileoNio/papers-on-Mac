@@ -204,7 +204,8 @@ mod imp {
                                 _ => panic!("unknown signature status"),
                             };
 
-                            obj.add_status_row(signature_index, icon_name, &text);
+                            let has_error = !matches!(signature.status(), SignatureStatus::Valid);
+                            obj.add_status_row(signature_index, icon_name, &text, has_error);
 
                             if let Some(ref certificate_info) = signature.certificate_info() {
                                 let (icon_name, text) = match certificate_info.status() {
@@ -245,7 +246,11 @@ mod imp {
                                     _ => panic!("unknown certificate status"),
                                 };
 
-                                obj.add_status_row(signature_index, icon_name, &text);
+                                let has_error = !matches!(
+                                    certificate_info.status(),
+                                    CertificateStatus::Trusted
+                                );
+                                obj.add_status_row(signature_index, icon_name, &text, has_error);
 
                                 if let Some(ref signer_organization) =
                                     certificate_info.subject_organization()
@@ -360,8 +365,18 @@ mod imp {
             }
         }
 
-        fn add_status_row(&self, signature_index: usize, icon_name: &str, status_text: &str) {
+        fn add_status_row(
+            &self,
+            signature_index: usize,
+            icon_name: &str,
+            status_text: &str,
+            has_error: bool,
+        ) {
             let row = adw::PreferencesRow::new();
+            if has_error {
+                row.add_css_class("error");
+            }
+
             let hbox = gtk::Box::builder()
                 .orientation(gtk::Orientation::Horizontal)
                 .spacing(12)

@@ -176,6 +176,7 @@ impl imp::PpsDocumentView {
         let ltr = self.obj().direction() == gtk::TextDirection::Ltr;
         let doc_title = self.doc_title();
         let display_name = self.display_name.borrow();
+        let mut signature_str = "";
 
         let window = self.parent_window();
         let title_widget = self
@@ -183,6 +184,16 @@ impl imp::PpsDocumentView {
             .title_widget()
             .and_downcast::<adw::WindowTitle>()
             .unwrap();
+
+        if let Some(doc) = self.document() {
+            if let Some(signatures) = doc.dynamic_cast_ref::<DocumentSignatures>() {
+                if signatures.has_signatures() {
+                    signature_str = "🔏";
+                    title_widget
+                        .set_tooltip_text(Some(&gettext("The document has digital signatures")));
+                }
+            }
+        }
 
         if !display_name.is_empty() {
             if let Some(doc_title) = doc_title.filter(|title| !title.is_empty()) {
@@ -195,15 +206,19 @@ impl imp::PpsDocumentView {
                 let title = title.replace('\n', " ");
 
                 window.set_title(Some(&title));
-                title_widget.set_title(&doc_title);
+                title_widget.set_title(&format!("{doc_title}{signature_str}"));
                 title_widget.set_subtitle(&display_name);
             } else {
-                window.set_title(Some(&display_name));
-                title_widget.set_title(&display_name);
+                let title = format!("{display_name}{signature_str}");
+
+                window.set_title(Some(&title));
+                title_widget.set_title(&title);
             }
         } else {
-            window.set_title(Some(&gettext("Papers")));
-            title_widget.set_title(&gettext("Papers"));
+            let title = format!("{}{signature_str}", gettext("Papers"));
+
+            window.set_title(Some(&title));
+            title_widget.set_title(&title);
         }
     }
 

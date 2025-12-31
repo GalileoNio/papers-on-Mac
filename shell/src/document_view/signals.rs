@@ -769,12 +769,9 @@ impl imp::PpsDocumentView {
     // Signatures
 
     #[template_callback]
-    pub fn view_signature_details(&self) {
-        let properties = PpsPropertiesWindow::new();
-        properties.set_visible_page_name(Some("signatures"));
-        properties.set_document(self.document());
-
-        AdwDialogExt::present(&properties, Some(self.obj().as_ref()));
+    pub fn view_dismiss_button_clicked(&self) {
+        self.signature_banner.set_title("");
+        self.signature_banner.set_revealed(false);
     }
 
     #[template_callback]
