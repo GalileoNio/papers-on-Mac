@@ -143,6 +143,7 @@ libdocument_deps = [
 cflags = [
   '-DG_LOG_DOMAIN="PapersDocument"',
   '-DPPS_BACKENDSDIR="@0@"'.format(pps_backendsdir),
+  '-DPPS_EXTENSIONBACKENDSDIR="@0@"'.format(pps_extension_backendsdir),
   '-DPPS_BACKENDSBINARYVERSION="@0@"'.format(pps_backends_binary_version),
   '-DPAPERS_COMPILATION',
 ]

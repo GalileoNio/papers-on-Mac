@@ -25,7 +25,6 @@
 
 static GList *pps_backends_list = NULL;
 static GHashTable *pps_module_hash = NULL;
-static gchar *pps_backends_dir = NULL;
 
 static PpsDocument *pps_document_factory_new_document_for_mime_type (const char *mime_type,
                                                                      GError **error);
@@ -97,7 +96,7 @@ pps_document_factory_new_document_for_mime_type (const gchar *mime_type,
 	if (module == NULL) {
 		g_autofree gchar *path = NULL;
 
-		path = g_strconcat (pps_backends_dir, G_DIR_SEPARATOR_S,
+		path = g_strconcat (info->module_directory, G_DIR_SEPARATOR_S,
 		                    info->module_name, NULL);
 
 		module = g_module_open (path, 0);
@@ -224,6 +223,8 @@ free_uncompressed_uri (gchar *uri_unc)
 gboolean
 _pps_document_factory_init (void)
 {
+	GList *extension_backends_list = NULL;
+	g_autofree gchar *pps_backends_dir = NULL;
 	if (pps_backends_list)
 		return TRUE;
 
@@ -234,7 +235,9 @@ _pps_document_factory_init (void)
 		pps_backends_dir = g_strdup (PPS_BACKENDSDIR);
 	}
 
-	pps_backends_list = _pps_backend_info_load_from_dir (pps_backends_dir);
+	pps_backends_list = _pps_backend_info_load_from_dir (pps_backends_dir, FALSE);
+	extension_backends_list = _pps_backend_info_load_from_dir (g_strdup (PPS_EXTENSIONBACKENDSDIR), TRUE);
+	pps_backends_list = g_list_concat (pps_backends_list, extension_backends_list);
 
 	return pps_backends_list != NULL;
 }
@@ -250,7 +253,6 @@ _pps_document_factory_shutdown (void)
 	g_clear_list (&pps_backends_list, (GDestroyNotify) _pps_backend_info_free);
 
 	g_clear_pointer (&pps_module_hash, g_hash_table_unref);
-	g_clear_pointer (&pps_backends_dir, g_free);
 }
 
 /**

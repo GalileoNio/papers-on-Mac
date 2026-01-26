@@ -18,6 +18,7 @@ _pps_backend_info_free (PpsBackendInfo *info)
 		return;
 
 	g_free (info->module_name);
+	g_free (info->module_directory);
 	g_free (info->type_desc);
 	g_strfreev (info->mime_types);
 	g_free (info);
@@ -63,6 +64,8 @@ _pps_backend_info_new_from_file (const char *file,
 	if (!info->mime_types)
 		goto err;
 
+	info->module_directory = g_path_get_dirname (file);
+
 	return info;
 
 err:
@@ -82,7 +85,7 @@ err:
  *   #PpsBackendInfo objects
  */
 GList *
-_pps_backend_info_load_from_dir (const char *path)
+_pps_backend_info_load_from_dir (const char *path, gboolean can_fail)
 {
 	GList *list = NULL;
 	GDir *dir;
@@ -91,7 +94,8 @@ _pps_backend_info_load_from_dir (const char *path)
 
 	dir = g_dir_open (path, 0, &error);
 	if (!dir) {
-		g_warning ("%s", error->message);
+		if (!can_fail)
+			g_warning ("%s", error->message);
 		return FALSE;
 	}
 
