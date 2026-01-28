@@ -1,0 +1,58 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsSignManuallyDialog: Adw.Dialog {
+  title: _("Manage Signatures");
+  content-width: 500;
+  content-height: 350;
+
+  child: Adw.NavigationView navigation_view {
+    // PAGE 1: Signature Chooser
+    Adw.NavigationPage {
+      tag: "chooser";
+      title: _("Manage Signatures");
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          show-title: true;
+        }
+
+        content: Adw.ToastOverlay toast_overlay {
+          child: $PpsVisualSignatureChooser signature_chooser {
+            hexpand: true;
+            vexpand: true;
+          };
+        };
+      };
+    }
+
+    // PAGE 2: New Signature Creation
+    Adw.NavigationPage {
+      tag: "new-signature";
+      title: _("New Signature");
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          show-title: true;
+        }
+
+        content: Box draw_page {
+          orientation: vertical;
+          spacing: 0;
+          margin-top: 12;
+          margin-bottom: 12;
+          margin-start: 12;
+          margin-end: 12;
+          valign: center;
+
+          $PpsSignatureDrawingWidget signature_drawing_widget {
+            hexpand: true;
+            valign: center;
+          }
+        };
+      };
+    }
+  };
+}
