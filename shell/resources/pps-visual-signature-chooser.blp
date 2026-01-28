@@ -34,10 +34,6 @@ template $PpsVisualSignatureChooser: Box {
     // List view - shown when signatures exist
     Box list_container {
       orientation: vertical;
-      margin-top: 12;
-      margin-bottom: 12;
-      margin-start: 12;
-      margin-end: 12;
       spacing: 0;
       // Scrollable area for signatures (unlimited)
       ScrolledWindow {
@@ -48,6 +44,10 @@ template $PpsVisualSignatureChooser: Box {
 
         ListBox signatures_listbox {
           selection-mode: none;
+          margin-top: 12;
+          margin-bottom: 12;
+          margin-start: 12;
+          margin-end: 12;
 
           styles [
             "boxed-list",

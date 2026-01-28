@@ -2309,10 +2309,23 @@ pps_view_handle_cursor_over_xy (PpsView *view, gint x, gint y)
 			pps_view_set_cursor (view, PPS_VIEW_CURSOR_NORMAL);
 	} else if ((annot = get_annotation_at_location (view, x, y))) {
 		pps_view_set_cursor (view, PPS_VIEW_CURSOR_LINK);
+
+		if (PPS_IS_ANNOTATION_STAMP (annot) && annot != priv->hovered_stamp) {
+			g_set_object (&priv->hovered_stamp, annot);
+			gtk_widget_queue_draw (GTK_WIDGET (view));
+		}
 	} else if (location_in_text (view, x, y)) {
 		pps_view_set_cursor (view, PPS_VIEW_CURSOR_IBEAM);
+		if (priv->hovered_stamp) {
+			g_clear_object (&priv->hovered_stamp);
+			gtk_widget_queue_draw (GTK_WIDGET (view));
+		}
 	} else {
 		pps_view_set_cursor (view, PPS_VIEW_CURSOR_NORMAL);
+		if (priv->hovered_stamp) {
+			g_clear_object (&priv->hovered_stamp);
+			gtk_widget_queue_draw (GTK_WIDGET (view));
+		}
 	}
 
 	if (!is_link) {
@@ -2738,7 +2751,7 @@ pps_view_rerender_annotation (PpsView *view,
 	if (state & PPS_ANNOTATION_EDITING_STATE_TEXT && PPS_IS_ANNOTATION_FREE_TEXT (annot)) {
 		return;
 	}
-	if (state & PPS_ANNOTATION_EDITING_STATE_STAMP && PPS_IS_ANNOTATION_STAMP (annot)) {
+	if (state & PPS_ANNOTATION_EDITING_STATE_STAMP && annot == priv->editing_stamp) {
 		return;
 	}
 	if (state & PPS_ANNOTATION_EDITING_STATE_INK && PPS_IS_ANNOTATION_INK (annot)) {
@@ -2844,7 +2857,25 @@ pps_view_editing_state_changed (PpsDocumentModel *model,
                                 GParamSpec *pspec,
                                 PpsView *view)
 {
+	PpsViewPrivate *priv = GET_PRIVATE (view);
+
+	if (!(pps_document_model_get_annotation_editing_state (model) & PPS_ANNOTATION_EDITING_STATE_STAMP)) {
+		g_clear_object (&priv->editing_stamp);
+		if (priv->hovered_stamp) {
+			g_clear_object (&priv->hovered_stamp);
+			gtk_widget_queue_draw (GTK_WIDGET (view));
+		}
+	}
+
 	gtk_widget_queue_allocate (GTK_WIDGET (view));
+}
+
+static gboolean
+grab_focus_overlay_idle (gpointer data)
+{
+	pps_overlay_annotation_grab_focus (PPS_OVERLAY_ANNOTATION (data), -1, -1);
+	g_object_unref (data);
+	return G_SOURCE_REMOVE;
 }
 
 static void
@@ -2862,6 +2893,20 @@ pps_view_annot_added_cb (PpsView *view,
 	if (PPS_IS_ANNOTATION_TEXT (annot)) {
 		GtkWidget *window = pps_view_create_annotation_window (view, PPS_ANNOTATION_MARKUP (annot));
 		pps_annotation_window_show (PPS_ANNOTATION_WINDOW (window));
+	}
+
+	if (PPS_IS_ANNOTATION_STAMP (annot)) {
+		PpsViewPrivate *priv = GET_PRIVATE (view);
+		PpsAnnotationWidgetFactory *factory;
+		GtkWidget *widget;
+
+		g_set_object (&priv->editing_stamp, annot);
+		pps_document_model_set_annotation_editing_state (priv->model,
+		                                                 PPS_ANNOTATION_EDITING_STATE_STAMP);
+		factory = PPS_ANNOTATION_WIDGET_FACTORY (priv->widget_factories[ANNOT_FACTORY]);
+		widget = pps_annotation_widget_factory_get_widget_for_annot (factory, annot);
+		if (widget)
+			g_idle_add (grab_focus_overlay_idle, g_object_ref (widget));
 	}
 }
 
@@ -3649,6 +3694,47 @@ draw_signing_rect (PpsView *view,
 }
 
 static void
+draw_stamp_hover (PpsView *view, GtkSnapshot *snapshot)
+{
+	PpsViewPrivate *priv = GET_PRIVATE (view);
+	PpsRectangle doc_rect;
+	GdkRectangle view_rect;
+	GskRoundedRect outline;
+	graphene_rect_t rect;
+	GdkRGBA border_color;
+	guint scroll_x, scroll_y;
+
+	if (!priv->hovered_stamp)
+		return;
+
+	/* Don't draw hover outline when the stamp is already in edit mode */
+	if (pps_document_model_get_annotation_editing_state (priv->model) & PPS_ANNOTATION_EDITING_STATE_STAMP)
+		return;
+
+	pps_annotation_get_area (priv->hovered_stamp, &doc_rect);
+	_pps_view_transform_doc_rect_to_view_rect (view,
+	                                           pps_annotation_get_page_index (priv->hovered_stamp),
+	                                           &doc_rect, &view_rect);
+
+	/* _pps_view_transform_doc_rect_to_view_rect returns scrolled-content
+	 * coordinates; subtract the scroll offset to get widget coordinates. */
+	get_scroll_offset (view, &scroll_x, &scroll_y);
+	view_rect.x -= scroll_x;
+	view_rect.y -= scroll_y;
+
+	rect = GRAPHENE_RECT_INIT (view_rect.x, view_rect.y, view_rect.width, view_rect.height);
+	get_accent_color (&border_color, NULL);
+	border_color.alpha = 0.5;
+
+	gtk_snapshot_save (snapshot);
+	gsk_rounded_rect_init_from_rect (&outline, &rect, 2);
+	gtk_snapshot_append_border (snapshot, &outline,
+	                            (float[4]) { 2, 2, 2, 2 },
+	                            (GdkRGBA[4]) { border_color, border_color, border_color, border_color });
+	gtk_snapshot_restore (snapshot);
+}
+
+static void
 pps_view_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 {
 	int width, height;
@@ -3676,6 +3762,7 @@ pps_view_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 		draw_caret_cursor (view, snapshot);
 
 	draw_signing_rect (view, snapshot);
+	draw_stamp_hover (view, snapshot);
 
 	gtk_snapshot_pop (snapshot);
 }
@@ -4617,10 +4704,11 @@ pps_view_button_release_event (GtkGestureClick *self,
 				PpsAnnotationWidgetFactory *factory;
 				GtkWidget *widget;
 
+				g_set_object (&priv->editing_stamp, annot);
 				pps_document_model_set_annotation_editing_state (priv->model,
 				                                                 PPS_ANNOTATION_EDITING_STATE_STAMP);
 
-				/* Focus the annotation widget so user can start typing immediately */
+				/* Focus the annotation widget so user can start moving/resizing immediately */
 				factory = PPS_ANNOTATION_WIDGET_FACTORY (priv->widget_factories[ANNOT_FACTORY]);
 				widget = pps_annotation_widget_factory_get_widget_for_annot (factory, annot);
 				if (widget) {
@@ -5507,6 +5595,9 @@ pps_view_dispose (GObject *object)
 	g_clear_handle_id (&priv->child_focus_idle_id, g_source_remove);
 
 	pps_view_link_preview_popover_cleanup (view);
+
+	g_clear_object (&priv->editing_stamp);
+	g_clear_object (&priv->hovered_stamp);
 
 	gtk_scrollable_set_hadjustment (GTK_SCROLLABLE (view), NULL);
 	gtk_scrollable_set_vadjustment (GTK_SCROLLABLE (view), NULL);

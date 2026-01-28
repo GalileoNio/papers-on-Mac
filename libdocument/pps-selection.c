@@ -14,6 +14,9 @@ pps_selection_default_init (PpsSelectionInterface *klass)
 {
 }
 
+/**
+ * pps_selection_render_selection: (skip)
+ **/
 void
 pps_selection_render_selection (PpsSelection *selection,
                                 PpsRenderContext *rc,

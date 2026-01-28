@@ -61,9 +61,9 @@ mod imp {
                                         row.data::<usize>("signature-index")
                                     {
                                         let signature_index: usize = *signature_index_ptr.as_ptr();
-                                        if signature_index
-                                            != obj.signers_drop_down.selected().try_into().unwrap()
-                                        {
+                                        let selected_index: usize =
+                                            obj.signers_drop_down.selected().try_into().unwrap();
+                                        if signature_index != selected_index {
                                             return false;
                                         }
                                     }
@@ -105,9 +105,9 @@ mod imp {
                                         row.data::<usize>("signature-index")
                                     {
                                         let signature_index: usize = *signature_index_ptr.as_ptr();
-                                        if signature_index
-                                            != obj.signers_drop_down.selected().try_into().unwrap()
-                                        {
+                                        let selected_index: usize =
+                                            obj.signers_drop_down.selected().try_into().unwrap();
+                                        if signature_index != selected_index {
                                             return false;
                                         }
                                     }

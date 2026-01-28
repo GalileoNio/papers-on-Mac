@@ -1,11 +1,24 @@
 use crate::window::WindowRunMode;
 
 use papers_document::{DocumentSignatures, SignatureStatus};
+use papers_view::annotations_context::AddAnnotationData;
 use papers_view::{JobPriority, JobSignatures};
 
 use super::*;
+use cairo as cairo_rs;
+
+// Constants for manual signature placement
+const SIGNATURE_MARGIN: f64 = 50.0;
+const SIGNATURE_MAX_WIDTH: f64 = 100.0;
+const SIGNATURE_MAX_HEIGHT: f64 = 30.0;
 
 impl imp::PpsDocumentView {
+    // Get the signature manager
+    pub(crate) fn signature_manager(&self) -> &crate::signature_manager::PpsSignatureManager {
+        self.signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new)
+    }
+
     pub(crate) fn message_area(&self) -> Option<PpsProgressMessageArea> {
         self.message_area.borrow().clone()
     }
@@ -623,6 +636,169 @@ impl imp::PpsDocumentView {
         }
 
         dialog.present(Some(self.obj().as_ref()));
+    }
+
+    pub(crate) fn open_sign_manually_dialog(&self) {
+        let dialog =
+            crate::sign_manually_dialog::PpsSignManuallyDialog::new(self.signature_manager());
+        dialog.present(Some(self.obj().as_ref()));
+    }
+
+    pub(crate) fn apply_signature_to_document(
+        &self,
+        signature_id: &str,
+        page: i32,
+        center: Option<&papers_document::Point>,
+    ) {
+        log::info!("Applying signature to document: {}", signature_id);
+
+        // Get signature manager and signature metadata
+        let signature_manager = self.signature_manager();
+        let signature = signature_manager.get_signature(signature_id);
+
+        if let Some(sig) = signature {
+            log::info!(
+                "Found signature: {} ({}x{})",
+                sig.name,
+                sig.width,
+                sig.height
+            );
+
+            // Get signature file path
+            if let Some(sig_path) = signature_manager.get_signature_path(&sig.id) {
+                log::info!("Signature path: {}", sig_path.display());
+
+                // Load PNG file
+                match gdk::gdk_pixbuf::Pixbuf::from_file(&sig_path) {
+                    Ok(pixbuf) => {
+                        log::info!("Loaded signature image");
+                        log::info!("Adding signature to page: {}", page);
+
+                        let scale = (SIGNATURE_MAX_WIDTH / sig.width as f64)
+                            .min(SIGNATURE_MAX_HEIGHT / sig.height as f64);
+                        let scaled_width = sig.width as f64 * scale;
+                        let scaled_height = sig.height as f64 * scale;
+
+                        // Position: centered on click point, or bottom-right fallback
+                        let (x, y) = if let Some(pt) = center {
+                            (pt.x() - scaled_width / 2.0, pt.y() - scaled_height / 2.0)
+                        } else {
+                            let document = self.document().expect("No document loaded");
+                            let (page_width, page_height) = document.page_size(page);
+                            (
+                                page_width - scaled_width - SIGNATURE_MARGIN,
+                                page_height - scaled_height - SIGNATURE_MARGIN,
+                            )
+                        };
+
+                        let color = gtk::gdk::RGBA::new(0.0, 0.0, 0.0, 0.0);
+
+                        log::info!(
+                            "Creating stamp annotation at ({}, {}) size {}x{}",
+                            x,
+                            y,
+                            scaled_width,
+                            scaled_height
+                        );
+
+                        // Convert Pixbuf to cairo surface FIRST
+                        match cairo_rs::ImageSurface::create(
+                            cairo_rs::Format::ARgb32,
+                            pixbuf.width(),
+                            pixbuf.height(),
+                        ) {
+                            Ok(img_surface) => {
+                                log::info!("Cairo surface created, creating context");
+                                let cr = match cairo_rs::Context::new(&img_surface) {
+                                    Ok(ctx) => ctx,
+                                    Err(e) => {
+                                        log::error!("Failed to create cairo context: {}", e);
+                                        let toast = adw::Toast::builder()
+                                            .title("Failed to create signature surface")
+                                            .timeout(3)
+                                            .build();
+                                        self.toast_overlay.add_toast(toast);
+                                        return;
+                                    }
+                                };
+
+                                cr.set_source_pixbuf(&pixbuf, 0.0, 0.0);
+                                if let Err(e) = cr.paint() {
+                                    log::error!("Failed to paint pixbuf to surface: {}", e);
+                                    let toast = adw::Toast::builder()
+                                        .title("Failed to render signature")
+                                        .timeout(3)
+                                        .build();
+                                    self.toast_overlay.add_toast(toast);
+                                    return;
+                                }
+
+                                let mut start_point = papers_document::Point::new();
+                                start_point.set_x(x);
+                                start_point.set_y(y);
+
+                                let mut end_point = papers_document::Point::new();
+                                end_point.set_x(x + scaled_width);
+                                end_point.set_y(y + scaled_height);
+
+                                let _annot = self.annots_context.add_annotation_sync(
+                                    page,
+                                    papers_document::AnnotationType::Stamp,
+                                    &start_point,
+                                    &end_point,
+                                    &color,
+                                    AddAnnotationData::Stamp(img_surface),
+                                );
+
+                                log::info!("Stamp annotation created at ({}, {})", x, y);
+
+                                if let Err(e) = self
+                                    .default_settings
+                                    .set_string("last-used-signature-id", signature_id)
+                                {
+                                    log::warn!("Failed to save last-used signature ID: {}", e);
+                                }
+
+                                let toast = adw::Toast::builder()
+                                    .title(format!(
+                                        "Signature \"{}\" added to page {}",
+                                        sig.name,
+                                        page + 1
+                                    ))
+                                    .timeout(3)
+                                    .build();
+                                self.toast_overlay.add_toast(toast);
+                            }
+                            Err(e) => {
+                                log::error!("Failed to create cairo surface: {}", e);
+                                let toast = adw::Toast::builder()
+                                    .title("Failed to create signature surface")
+                                    .timeout(3)
+                                    .build();
+                                self.toast_overlay.add_toast(toast);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("Failed to load signature image: {}", e);
+                        let toast = adw::Toast::builder()
+                            .title("Failed to load signature image")
+                            .timeout(3)
+                            .build();
+                        self.toast_overlay.add_toast(toast);
+                    }
+                }
+            } else {
+                log::error!("Failed to get signature path");
+                let toast = adw::Toast::builder()
+                    .title("Failed to load signature")
+                    .timeout(3)
+                    .build();
+                self.toast_overlay.add_toast(toast);
+            }
+        } else {
+            log::error!("Signature not found: {}", signature_id);
+        }
     }
 
     fn certificate_save_file(&self, path: impl AsRef<std::path::Path>) {

@@ -1,0 +1,308 @@
+use crate::deps::*;
+use std::cell::RefCell;
+
+mod imp {
+    use super::*;
+
+    #[derive(Debug, Default, CompositeTemplate)]
+    #[template(resource = "/org/gnome/papers/ui/sign-manually-dialog.ui")]
+    pub struct PpsSignManuallyDialog {
+        // PAGE 1: Signature chooser children
+        #[template_child]
+        pub(super) navigation_view: TemplateChild<adw::NavigationView>,
+        #[template_child]
+        pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
+        #[template_child]
+        pub(super) signature_chooser:
+            TemplateChild<crate::visual_signature_chooser::PpsVisualSignatureChooser>,
+
+        // PAGE 2: Drawing widget
+        #[template_child]
+        pub(super) signature_drawing_widget:
+            TemplateChild<crate::signature_drawing_widget::PpsSignatureDrawingWidget>,
+
+        // State
+        pub(super) editing_signature_id: RefCell<Option<String>>,
+        pub(super) auto_save_timeout_id: RefCell<Option<glib::SourceId>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PpsSignManuallyDialog {
+        const NAME: &'static str = "PpsSignManuallyDialog";
+        type Type = super::PpsSignManuallyDialog;
+        type ParentType = adw::Dialog;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for PpsSignManuallyDialog {
+        fn constructed(&self) {
+            self.parent_constructed();
+
+            // Reset form when navigating to new-signature page in create mode
+            self.navigation_view.connect_pushed(glib::clone!(
+                #[weak(rename_to = imp)]
+                self,
+                move |nav_view| {
+                    if let Some(page) = nav_view.visible_page() {
+                        if page.tag().as_deref() == Some("new-signature")
+                            && imp.editing_signature_id.borrow().is_none()
+                        {
+                            imp.reset_new_signature_form();
+                        }
+                    }
+                }
+            ));
+
+            self.navigation_view.connect_popped(glib::clone!(
+                #[weak(rename_to = imp)]
+                self,
+                move |_nav_view, page| {
+                    if page.tag().as_deref() == Some("new-signature") {
+                        imp.cancel_auto_save_timeout();
+                        imp.auto_save_signature();
+
+                        if let Some(signature_id) = imp.editing_signature_id.borrow().clone() {
+                            imp.signature_chooser
+                                .set_selected_signature(Some(signature_id));
+                        }
+
+                        imp.reset_new_signature_form();
+                    }
+                }
+            ));
+
+            // Connect to stroke-completed signal for auto-save
+            self.signature_drawing_widget.connect_local(
+                "stroke-completed",
+                false,
+                glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_values| {
+                        imp.schedule_auto_save();
+                        None
+                    }
+                ),
+            );
+
+            // Connect to upload-completed signal for immediate auto-save
+            self.signature_drawing_widget.connect_local(
+                "upload-completed",
+                false,
+                glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_values| {
+                        imp.cancel_auto_save_timeout();
+                        imp.auto_save_signature();
+                        None
+                    }
+                ),
+            );
+
+            // Listen to chooser's edit-signature signal
+            self.signature_chooser.connect_local(
+                "edit-signature",
+                false,
+                glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |values| {
+                        let sig_id = values[1].get::<String>().unwrap();
+                        imp.obj().navigate_to_edit_signature(&sig_id);
+                        None
+                    }
+                ),
+            );
+
+            // Listen to chooser's request-toast signal
+            self.signature_chooser.connect_local(
+                "request-toast",
+                false,
+                glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |values| {
+                        let toast = values[1].get::<adw::Toast>().unwrap();
+                        imp.toast_overlay.add_toast(toast);
+                        None
+                    }
+                ),
+            );
+        }
+    }
+
+    impl WidgetImpl for PpsSignManuallyDialog {}
+    impl AdwDialogImpl for PpsSignManuallyDialog {}
+
+    impl PpsSignManuallyDialog {
+        fn schedule_auto_save(&self) {
+            self.cancel_auto_save_timeout();
+
+            let timeout_id = glib::timeout_add_local_once(
+                std::time::Duration::from_secs(1),
+                glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    move || {
+                        imp.auto_save_timeout_id.take();
+                        imp.auto_save_signature();
+                    }
+                ),
+            );
+
+            self.auto_save_timeout_id.replace(Some(timeout_id));
+        }
+
+        fn cancel_auto_save_timeout(&self) {
+            if let Some(timeout_id) = self.auto_save_timeout_id.take() {
+                timeout_id.remove();
+            }
+        }
+
+        fn auto_save_signature(&self) {
+            let widget = self.signature_drawing_widget.get();
+
+            if !widget.has_signature() {
+                log::debug!("Auto-save: No signature content, skipping");
+                return;
+            }
+
+            let Some(manager) = self.signature_chooser.signature_manager() else {
+                log::error!("Auto-save: No signature manager");
+                return;
+            };
+
+            let name = match glib::DateTime::now_local() {
+                Ok(dt) => match dt.format("%Y-%m-%d %H:%M:%S") {
+                    Ok(formatted) => format!("Signature {}", formatted),
+                    Err(_) => "My Signature".to_string(),
+                },
+                Err(_) => "My Signature".to_string(),
+            };
+
+            let pixbuf = match widget.get_pixbuf() {
+                Ok(p) => p,
+                Err(e) => {
+                    log::error!("Auto-save: Failed to generate signature: {}", e);
+                    return;
+                }
+            };
+
+            let editing_id = self.editing_signature_id.borrow().clone();
+            let result = if let Some(ref editing_id) = editing_id {
+                manager
+                    .update_signature(editing_id, &name, &pixbuf)
+                    .map(|_| {
+                        log::info!("Auto-save: Updated signature: {} ({})", name, editing_id);
+                    })
+                    .map_err(|e| format!("Failed to update signature: {}", e))
+            } else {
+                manager
+                    .add_signature(&name, &pixbuf)
+                    .map(|id| {
+                        log::info!("Auto-save: Saved signature: {} ({})", name, id);
+                        *self.editing_signature_id.borrow_mut() = Some(id);
+                    })
+                    .map_err(|e| format!("Failed to save signature: {}", e))
+            };
+
+            if let Err(e) = result {
+                log::error!("Auto-save failed: {}", e);
+                let toast = adw::Toast::new(&e);
+                self.toast_overlay.add_toast(toast);
+            }
+        }
+
+        fn reset_new_signature_form(&self) {
+            self.signature_drawing_widget.reset();
+            *self.editing_signature_id.borrow_mut() = None;
+        }
+
+        pub(super) fn load_signature_for_editing(&self, id: &str) -> Result<(), String> {
+            let manager = self
+                .signature_chooser
+                .signature_manager()
+                .ok_or_else(|| "No signature manager".to_string())?;
+
+            let _sig = manager
+                .get_signature(id)
+                .ok_or_else(|| "Signature not found".to_string())?;
+
+            if let Some(image_path) = manager.get_signature_path(id) {
+                if let Ok(pixbuf) = gdk::gdk_pixbuf::Pixbuf::from_file(&image_path) {
+                    self.signature_drawing_widget.load_signature(pixbuf)?;
+                } else {
+                    return Err("Failed to load signature image".to_string());
+                }
+            } else {
+                return Err("Signature file not found".to_string());
+            }
+
+            Ok(())
+        }
+
+        pub(super) fn show_error(&self, message: &str) {
+            let dialog = adw::AlertDialog::builder()
+                .heading("Error")
+                .body(message)
+                .build();
+
+            dialog.add_response("ok", "OK");
+            dialog.set_default_response(Some("ok"));
+
+            if let Some(parent) = self.obj().root().and_downcast::<gtk::Window>() {
+                dialog.present(Some(&parent));
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct PpsSignManuallyDialog(ObjectSubclass<imp::PpsSignManuallyDialog>)
+        @extends gtk::Widget, adw::Dialog,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl PpsSignManuallyDialog {
+    pub fn new(signature_manager: &crate::signature_manager::PpsSignatureManager) -> Self {
+        let dialog: Self = glib::Object::builder().build();
+
+        dialog
+            .imp()
+            .signature_chooser
+            .set_signature_manager(Some(signature_manager.clone()));
+
+        dialog
+    }
+
+    pub fn navigate_to_edit_signature(&self, signature_id: &str) {
+        let imp = self.imp();
+
+        *imp.editing_signature_id.borrow_mut() = Some(signature_id.to_string());
+
+        if let Err(e) = imp.load_signature_for_editing(signature_id) {
+            log::error!("Failed to load signature for editing: {}", e);
+            imp.show_error(&format!("Failed to load signature: {}", e));
+            *imp.editing_signature_id.borrow_mut() = None;
+            return;
+        }
+
+        imp.navigation_view.push_by_tag("new-signature");
+    }
+}
