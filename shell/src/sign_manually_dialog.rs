@@ -15,6 +15,8 @@ mod imp {
         #[template_child]
         pub(super) signature_chooser:
             TemplateChild<crate::visual_signature_chooser::PpsVisualSignatureChooser>,
+        #[template_child]
+        pub(super) insert_button: TemplateChild<gtk::Button>,
 
         // PAGE 2: Drawing widget
         #[template_child]
@@ -42,18 +44,47 @@ mod imp {
     }
 
     impl ObjectImpl for PpsSignManuallyDialog {
+        fn signals() -> &'static [glib::subclass::Signal] {
+            static SIGNALS: std::sync::OnceLock<Vec<glib::subclass::Signal>> =
+                std::sync::OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    glib::subclass::Signal::builder("insert-signature")
+                        .param_types([str::static_type()])
+                        .build(),
+                ]
+            })
+        }
+
         fn constructed(&self) {
             self.parent_constructed();
 
-            // Reset form when navigating to new-signature page in create mode
+            // Insert button: save current drawing then emit signal and close
+            self.insert_button.connect_clicked(glib::clone!(
+                #[weak(rename_to = imp)]
+                self,
+                move |_| {
+                    imp.cancel_auto_save_timeout();
+                    imp.auto_save_signature();
+                    if let Some(sig_id) = imp.editing_signature_id.borrow().clone() {
+                        imp.obj().emit_by_name::<()>("insert-signature", &[&sig_id]);
+                        imp.obj().close();
+                    }
+                }
+            ));
+
+            // Reset form / update insert button when navigating to edit page
             self.navigation_view.connect_pushed(glib::clone!(
                 #[weak(rename_to = imp)]
                 self,
                 move |nav_view| {
-                    if let Some(page) = nav_view.visible_page() {
-                        if page.tag().as_deref() == Some("new-signature")
-                            && imp.editing_signature_id.borrow().is_none()
-                        {
+                    if let Some(page) = nav_view.visible_page()
+                        && page.tag().as_deref() == Some("new-signature")
+                    {
+                        imp.insert_button
+                            .set_sensitive(imp.editing_signature_id.borrow().is_some());
+
+                        if imp.editing_signature_id.borrow().is_none() {
                             imp.reset_new_signature_form();
                         }
                     }
@@ -65,6 +96,7 @@ mod imp {
                 self,
                 move |_nav_view, page| {
                     if page.tag().as_deref() == Some("new-signature") {
+                        imp.insert_button.set_sensitive(false);
                         imp.cancel_auto_save_timeout();
                         imp.auto_save_signature();
 
@@ -88,6 +120,7 @@ mod imp {
                     #[upgrade_or]
                     None,
                     move |_values| {
+                        imp.insert_button.set_sensitive(true);
                         imp.schedule_auto_save();
                         None
                     }
@@ -104,6 +137,7 @@ mod imp {
                     #[upgrade_or]
                     None,
                     move |_values| {
+                        imp.insert_button.set_sensitive(true);
                         imp.cancel_auto_save_timeout();
                         imp.auto_save_signature();
                         None

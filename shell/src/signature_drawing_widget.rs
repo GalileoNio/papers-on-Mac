@@ -468,13 +468,13 @@ mod imp {
 
         // Handle drag update event
         fn on_drag_update(&self, offset_x: f64, offset_y: f64) {
-            if let Some(stroke) = &mut *self.current_stroke.borrow_mut() {
-                if let Some((start_x, start_y)) = self.drag_start.get() {
-                    let x = start_x + offset_x;
-                    let y = start_y + offset_y;
-                    stroke.points.push((x, y));
-                    self.drawing_area.queue_draw();
-                }
+            if let Some(stroke) = &mut *self.current_stroke.borrow_mut()
+                && let Some((start_x, start_y)) = self.drag_start.get()
+            {
+                let x = start_x + offset_x;
+                let y = start_y + offset_y;
+                stroke.points.push((x, y));
+                self.drawing_area.queue_draw();
             }
         }
 

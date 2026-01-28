@@ -482,6 +482,10 @@ pps_overlay_annotation_dispose (GObject *object)
 	g_signal_handlers_disconnect_by_func (priv->model,
 	                                      G_CALLBACK (pps_overlay_annotation_annot_prop_changed), overlay);
 
+	/* Clear focused annotation if it's this overlay's annotation */
+	if (pps_document_model_get_focused_annotation (priv->model) == priv->annotation)
+		pps_document_model_set_focused_annotation (priv->model, NULL);
+
 	gtk_style_context_remove_provider_for_display (gtk_widget_get_display (GTK_WIDGET (object)),
 	                                               GTK_STYLE_PROVIDER (priv->css));
 
@@ -533,6 +537,9 @@ pps_overlay_annotation_class_init (PpsOverlayAnnotationClass *klass)
 void
 pps_overlay_annotation_grab_focus (PpsOverlayAnnotation *overlay, int x, int y)
 {
+	PpsOverlayAnnotationPrivate *priv = OVERLAY_GET_PRIVATE (overlay);
+
+	pps_document_model_set_focused_annotation (priv->model, priv->annotation);
 	PPS_OVERLAY_ANNOTATION_GET_CLASS (overlay)->grab_focus (overlay, x, y);
 }
 

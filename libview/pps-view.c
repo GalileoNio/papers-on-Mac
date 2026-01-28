@@ -2795,6 +2795,18 @@ pps_view_annot_changed_cb (PpsAnnotation *annot,
                            PpsView *view)
 {
 	pps_view_rerender_annotation (view, annot);
+	/* Reposition stamp overlay when area changes externally (e.g. undo).
+	 * Skip during active drag: the overlay calls queue_resize itself then,
+	 * and calling it here on every drag step would make other overlays jump. */
+	if (PPS_IS_ANNOTATION_STAMP (annot) && g_strcmp0 (pspec->name, "area") == 0) {
+		PpsViewPrivate *priv = GET_PRIVATE (view);
+		if (!(pps_document_model_get_annotation_editing_state (priv->model) & PPS_ANNOTATION_EDITING_STATE_STAMP)) {
+			PpsAnnotationWidgetFactory *factory = PPS_ANNOTATION_WIDGET_FACTORY (priv->widget_factories[ANNOT_FACTORY]);
+			GtkWidget *widget = pps_annotation_widget_factory_get_widget_for_annot (factory, annot);
+			if (widget)
+				gtk_widget_queue_resize (gtk_widget_get_parent (widget));
+		}
+	}
 }
 
 static void
@@ -2873,7 +2885,16 @@ pps_view_editing_state_changed (PpsDocumentModel *model,
                                 GParamSpec *pspec,
                                 PpsView *view)
 {
-	gtk_widget_queue_allocate (GTK_WIDGET (view));
+	PpsAnnotationEditingState state = pps_document_model_get_annotation_editing_state (model);
+	PpsAnnotationEditingState layer_states = PPS_ANNOTATION_EDITING_STATE_TEXT |
+	                                         PPS_ANNOTATION_EDITING_STATE_INK |
+	                                         PPS_ANNOTATION_EDITING_STATE_INSERT_TEXT;
+
+	/* Stamp state changes don't affect layer visibility or overlay positions */
+	if (state & layer_states)
+		gtk_widget_queue_allocate (GTK_WIDGET (view));
+	else
+		gtk_widget_queue_draw (GTK_WIDGET (view));
 }
 
 static void

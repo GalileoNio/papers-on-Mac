@@ -1,6 +1,6 @@
 use crate::deps::*;
 use image::{GrayImage, Luma, Rgba, RgbaImage};
-use imageproc::contrast::{otsu_level, threshold, ThresholdType};
+use imageproc::contrast::{ThresholdType, otsu_level, threshold};
 
 // Minimum alpha value to consider a pixel opaque (0–255 scale).
 // Pixels below this are treated as transparent background.

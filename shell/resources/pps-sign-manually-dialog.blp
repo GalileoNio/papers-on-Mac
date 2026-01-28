@@ -3,7 +3,7 @@ using Adw 1;
 
 template $PpsSignManuallyDialog: Adw.Dialog {
   title: _("Manage Signatures");
-  content-width: 500;
+  content-width: 360;
   content-height: 350;
 
   child: Adw.NavigationView navigation_view {
@@ -27,15 +27,26 @@ template $PpsSignManuallyDialog: Adw.Dialog {
       };
     }
 
-    // PAGE 2: New Signature Creation
+    // PAGE 2: Signature Editor
     Adw.NavigationPage {
       tag: "new-signature";
-      title: _("New Signature");
+      title: _("Edit Signature");
 
       child: Adw.ToolbarView {
         [top]
         Adw.HeaderBar {
           show-title: true;
+
+          [end]
+          Button insert_button {
+            label: _("_Insert");
+            use-underline: true;
+            sensitive: false;
+
+            styles [
+              "suggested-action",
+            ]
+          }
         }
 
         content: Box draw_page {

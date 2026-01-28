@@ -546,6 +546,9 @@ impl imp::PpsDocumentView {
             is_annot_textmarkup || has_selection,
         );
         self.set_action_enabled("remove-annot", can_remove_annots);
+
+        let is_stamp = annot.is_some_and(|a| a.is::<papers_document::AnnotationStamp>());
+        self.set_action_enabled("duplicate-stamp", is_stamp);
         self.set_action_enabled("open-attachment", show_attachment);
         self.set_action_enabled("save-attachment", show_attachment);
 
@@ -628,7 +631,8 @@ impl imp::PpsDocumentView {
             #[weak(rename_to = obj)]
             self,
             move || {
-                obj.annot.replace(None);
+                // Do not clear annot here — view_menu_annot_popup updates it on every right-click,
+                // and keeping it allows Ctrl+D to work after the popup closes.
                 obj.link.replace(None);
                 obj.image.replace(None);
             }

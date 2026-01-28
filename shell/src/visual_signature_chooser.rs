@@ -250,43 +250,36 @@ impl PpsVisualSignatureChooser {
 
         // Add signature image preview as prefix
         let manager = imp.signature_manager.borrow();
-        if let Some(manager) = manager.as_ref() {
-            if let Some(image_path) = manager.get_signature_path(&sig.id) {
-                if let Ok(pixbuf) = gdk::gdk_pixbuf::Pixbuf::from_file(&image_path) {
-                    let scale = (SIGNATURE_PREVIEW_MAX_WIDTH / pixbuf.width() as f64)
-                        .min(SIGNATURE_PREVIEW_MAX_HEIGHT / pixbuf.height() as f64)
-                        .min(1.0);
+        if let Some(manager) = manager.as_ref()
+            && let Some(image_path) = manager.get_signature_path(&sig.id)
+            && let Ok(pixbuf) = gdk::gdk_pixbuf::Pixbuf::from_file(&image_path)
+        {
+            let scale = (SIGNATURE_PREVIEW_MAX_WIDTH / pixbuf.width() as f64)
+                .min(SIGNATURE_PREVIEW_MAX_HEIGHT / pixbuf.height() as f64)
+                .min(1.0);
 
-                    let new_width = (pixbuf.width() as f64 * scale) as i32;
-                    let new_height = (pixbuf.height() as f64 * scale) as i32;
+            let new_width = (pixbuf.width() as f64 * scale) as i32;
+            let new_height = (pixbuf.height() as f64 * scale) as i32;
 
-                    if let Some(scaled_pixbuf) = pixbuf.scale_simple(
-                        new_width,
-                        new_height,
-                        gdk::gdk_pixbuf::InterpType::Bilinear,
-                    ) {
-                        let texture = gdk::Texture::for_pixbuf(&scaled_pixbuf);
-                        let picture = gtk::Picture::builder()
-                            .paintable(&texture)
-                            .can_shrink(false)
-                            .content_fit(gtk::ContentFit::Contain)
-                            .width_request(new_width)
-                            .height_request(new_height)
-                            .build();
+            if let Some(scaled_pixbuf) =
+                pixbuf.scale_simple(new_width, new_height, gdk::gdk_pixbuf::InterpType::Bilinear)
+            {
+                let texture = gdk::Texture::for_pixbuf(&scaled_pixbuf);
+                let picture = gtk::Picture::builder()
+                    .paintable(&texture)
+                    .can_shrink(false)
+                    .content_fit(gtk::ContentFit::Contain)
+                    .width_request(new_width)
+                    .height_request(new_height)
+                    .build();
 
-                        picture.add_css_class("signature-preview");
-                        row.add_prefix(&picture);
-                    }
-                }
+                picture.add_css_class("signature-preview");
+                row.add_prefix(&picture);
             }
         }
 
-        // Radio button goes leftmost
-        // Hidden for manual signing; shown in digital signatures dialog.
+        // Radio button goes leftmost; hidden for manual signing, shown for digital signatures.
         row.add_prefix(&radio_button);
-        if show_radio {
-            row.set_activatable_widget(Some(&radio_button));
-        }
 
         // Edit button
         let edit_button = gtk::Button::builder()
@@ -306,6 +299,13 @@ impl PpsVisualSignatureChooser {
         ));
 
         row.add_suffix(&edit_button);
+
+        // Clicking anywhere on the row activates the edit button
+        if show_radio {
+            row.set_activatable_widget(Some(&radio_button));
+        } else {
+            row.set_activatable_widget(Some(&edit_button));
+        }
 
         // Delete button
         let remove_button = gtk::Button::builder()
