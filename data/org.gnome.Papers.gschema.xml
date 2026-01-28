@@ -83,6 +83,11 @@
     <key name="annot-color" type="s">
       <default>'yellow'</default>
     </key>
+    <key name="last-used-signature-id" type="s">
+      <default>''</default>
+      <summary>Last used signature ID</summary>
+      <description>ID of the signature most recently used for manual signing</description>
+    </key>
   </schema>
 
 </schemalist>
