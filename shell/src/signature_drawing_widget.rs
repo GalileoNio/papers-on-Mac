@@ -37,8 +37,10 @@ mod imp {
 
         // State: strokes drawn by the user
         pub(super) strokes: RefCell<Vec<Stroke>>,
-        // Optional background pixbuf (loaded existing signature)
+        // Background pixbuf in light-mode colors (black strokes on transparent)
         pub(super) background_pixbuf: RefCell<Option<gdk_pixbuf::Pixbuf>>,
+        // Inverted copy for display in dark mode (white strokes on transparent)
+        pub(super) dark_background_pixbuf: RefCell<Option<gdk_pixbuf::Pixbuf>>,
 
         pub(super) current_stroke: RefCell<Option<Stroke>>,
         pub(super) pen_width: Cell<f64>,
@@ -346,11 +348,8 @@ mod imp {
         }
 
         // Helper to setup cairo drawing style
-        fn setup_cairo_style(&self, cr: &cairo::Context) {
-            let display = self.drawing_area.display();
-            let style_manager = adw::StyleManager::for_display(&display);
-
-            if style_manager.is_dark() {
+        fn setup_cairo_style(&self, cr: &cairo::Context, is_dark: bool) {
+            if is_dark {
                 cr.set_source_rgb(1.0, 1.0, 1.0);
             } else {
                 cr.set_source_rgb(0.0, 0.0, 0.0);
@@ -378,6 +377,28 @@ mod imp {
             let _ = cr.stroke();
         }
 
+        // Invert non-transparent pixels for dark mode display
+        fn make_dark_pixbuf(pixbuf: &gdk_pixbuf::Pixbuf) -> Option<gdk_pixbuf::Pixbuf> {
+            let copy = pixbuf.copy()?;
+            let n_channels = copy.n_channels() as usize;
+            let rowstride = copy.rowstride() as usize;
+            let width = copy.width() as usize;
+            let height = copy.height() as usize;
+            let has_alpha = copy.has_alpha();
+            let pixels = unsafe { copy.pixels() };
+            for y in 0..height {
+                for x in 0..width {
+                    let i = y * rowstride + x * n_channels;
+                    if !has_alpha || pixels[i + 3] > 0 {
+                        pixels[i] = 255 - pixels[i];
+                        pixels[i + 1] = 255 - pixels[i + 1];
+                        pixels[i + 2] = 255 - pixels[i + 2];
+                    }
+                }
+            }
+            Some(copy)
+        }
+
         /// Draw the signature on the canvas
         fn draw_signature(&self, cr: &cairo::Context, width: i32, height: i32) {
             // Clear background (transparent)
@@ -385,8 +406,18 @@ mod imp {
             let _ = cr.paint();
             cr.set_operator(cairo::Operator::Over);
 
+            let display = self.drawing_area.display();
+            let is_dark = adw::StyleManager::for_display(&display).is_dark();
+
+            // Choose the correctly-colored pixbuf for the current theme
+            let pixbuf = if is_dark {
+                self.dark_background_pixbuf.borrow().clone()
+            } else {
+                self.background_pixbuf.borrow().clone()
+            };
+
             // Draw background pixbuf first (if any), scaled to fit
-            if let Some(pixbuf) = &*self.background_pixbuf.borrow() {
+            if let Some(pixbuf) = &pixbuf {
                 let img_width = pixbuf.width() as f64;
                 let img_height = pixbuf.height() as f64;
                 let canvas_width = width as f64;
@@ -410,7 +441,7 @@ mod imp {
             }
 
             // Draw strokes on top
-            self.setup_cairo_style(cr);
+            self.setup_cairo_style(cr, is_dark);
             for stroke in &*self.strokes.borrow() {
                 Self::render_stroke(cr, stroke);
             }
@@ -530,6 +561,8 @@ mod imp {
                                         rgba_data, width, height,
                                     );
 
+                                *imp.dark_background_pixbuf.borrow_mut() =
+                                    Self::make_dark_pixbuf(&processed_pixbuf);
                                 *imp.background_pixbuf.borrow_mut() = Some(processed_pixbuf);
 
                                 log::debug!("File uploaded and processed successfully");
@@ -690,6 +723,7 @@ mod imp {
         pub(super) fn reset(&self) {
             self.strokes.borrow_mut().clear();
             *self.background_pixbuf.borrow_mut() = None;
+            *self.dark_background_pixbuf.borrow_mut() = None;
             *self.current_stroke.borrow_mut() = None;
 
             self.undo_stack.borrow_mut().clear();
@@ -706,6 +740,7 @@ mod imp {
 
         // Load existing signature for editing (sets background pixbuf, preserves strokes)
         pub(super) fn load_signature(&self, pixbuf: gdk_pixbuf::Pixbuf) -> Result<(), String> {
+            *self.dark_background_pixbuf.borrow_mut() = Self::make_dark_pixbuf(&pixbuf);
             *self.background_pixbuf.borrow_mut() = Some(pixbuf);
 
             self.update_placeholder_visibility();
