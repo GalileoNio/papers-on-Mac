@@ -28,6 +28,13 @@ enum {
 	PROP_PARENT,
 };
 
+enum {
+	SIGNAL_OPEN_PROPERTIES,
+	N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
 struct _PpsAnnotationWindow {
 	GtkWindow base_instance;
 
@@ -67,6 +74,17 @@ pps_annotation_window_sync_contents (PpsAnnotationWindow *window)
 	gtk_text_buffer_get_bounds (buffer, &start, &end);
 	contents = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
 	pps_annotation_set_contents (annot, contents);
+}
+
+static void
+pps_annotation_window_open_properties (PpsAnnotationWindow *window)
+{
+	g_return_if_fail (PPS_IS_ANNOTATION_WINDOW (window));
+
+	pps_annotation_window_sync_contents (window);
+	gtk_window_close (GTK_WINDOW (window));
+
+	g_signal_emit (window, signals[SIGNAL_OPEN_PROPERTIES], 0, window->annotation);
 }
 
 static void
@@ -161,6 +179,7 @@ pps_annotation_window_init (PpsAnnotationWindow *window)
 {
 	GtkWidget *vbox;
 	GtkWidget *swindow;
+	GtkWidget *open_properties_button;
 
 	gtk_widget_add_css_class (GTK_WIDGET (window), "pps-annotation-window");
 
@@ -177,6 +196,14 @@ pps_annotation_window_init (PpsAnnotationWindow *window)
 	gtk_widget_set_hexpand (window->title_label, TRUE);
 	adw_header_bar_set_title_widget (ADW_HEADER_BAR (window->headerbar),
 	                                 window->title_label);
+	open_properties_button = gtk_button_new_from_icon_name ("document-properties-symbolic");
+	gtk_widget_set_tooltip_text (open_properties_button, _ ("Annotation Properties"));
+	gtk_widget_add_css_class (open_properties_button, "flat");
+	adw_header_bar_pack_start (ADW_HEADER_BAR (window->headerbar),
+	                           open_properties_button);
+	g_signal_connect_swapped (open_properties_button, "clicked",
+	                          G_CALLBACK (pps_annotation_window_open_properties),
+	                          window);
 
 	/* Contents */
 	swindow = gtk_scrolled_window_new ();
@@ -348,6 +375,15 @@ pps_annotation_window_class_init (PpsAnnotationWindowClass *klass)
 	                                                      G_PARAM_WRITABLE |
 	                                                          G_PARAM_CONSTRUCT_ONLY |
 	                                                          G_PARAM_STATIC_STRINGS));
+
+	signals[SIGNAL_OPEN_PROPERTIES] = g_signal_new ("open-properties",
+	                                                G_TYPE_FROM_CLASS (g_object_class),
+	                                                G_SIGNAL_RUN_LAST,
+	                                                0,
+	                                                NULL, NULL,
+	                                                g_cclosure_marshal_VOID__OBJECT,
+	                                                G_TYPE_NONE, 1,
+	                                                PPS_TYPE_ANNOTATION);
 }
 
 /* Public methods */

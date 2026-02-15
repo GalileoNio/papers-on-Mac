@@ -1099,12 +1099,14 @@ impl imp::PpsDocumentView {
         }
     }
 
-    fn cmd_annot_properties(&self) {
-        let Some(annot) = self.annot.borrow().clone() else {
-            return;
-        };
+    pub(super) fn cmd_annot_properties_for_annotation(
+        &self,
+        annot: &papers_document::Annotation,
+        reopen_editor_on_close: bool,
+    ) {
+        self.annot.replace(Some(annot.clone()));
 
-        let dialog = PpsAnnotationPropertiesDialog::new(&annot);
+        let dialog = PpsAnnotationPropertiesDialog::new(annot);
 
         dialog.connect_closure(
             "changed",
@@ -1115,7 +1117,33 @@ impl imp::PpsDocumentView {
                 move |dialog| { obj.annot_properties_dialog_response(dialog) }
             ),
         );
+
+        if reopen_editor_on_close {
+            let annot = annot.clone();
+            dialog.connect_closed(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                #[strong]
+                annot,
+                move |_| {
+                    if annot
+                        .dynamic_cast_ref::<AnnotationMarkup>()
+                        .is_some_and(|annot| annot.is_popup_is_open())
+                    {
+                        obj.view.open_annotation_editor(&annot);
+                    }
+                }
+            ));
+        }
+
         dialog.present(Some(self.obj().as_ref()));
+    }
+
+    fn cmd_annot_properties(&self) {
+        let Some(annot) = self.annot.borrow().clone() else {
+            return;
+        };
+        self.cmd_annot_properties_for_annotation(&annot, false);
     }
 
     fn cmd_view_toggle_caret_navigation(&self) {

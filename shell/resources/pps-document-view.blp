@@ -529,6 +529,7 @@ template $PpsDocumentView: Adw.BreakpointBin {
                 layers-changed => $view_layers_changed() swapped;
                 cursor-moved => $view_caret_cursor_moved() swapped;
                 signature-rect => $on_signature_rect() swapped;
+                annotation-properties => $view_annotation_properties() swapped;
               };
 
               scroll-child => $scroll_child_history() swapped;

@@ -201,6 +201,11 @@ impl imp::PpsDocumentView {
         self.view.focus_annotation(annot)
     }
 
+    #[template_callback]
+    fn view_annotation_properties(&self, annot: &papers_document::Annotation) {
+        self.cmd_annot_properties_for_annotation(annot, true);
+    }
+
     // view
     fn launch_external_uri(&self, action: &LinkAction) {
         let context = self.obj().display().app_launch_context();
