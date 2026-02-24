@@ -20,6 +20,7 @@ mod inktime;
 mod path;
 mod point;
 mod rectangle;
+mod signature;
 
 pub use auto::functions::*;
 pub use auto::*;

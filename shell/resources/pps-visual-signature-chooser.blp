@@ -34,31 +34,24 @@ template $PpsVisualSignatureChooser: Box {
     // List view - shown when signatures exist
     Box list_container {
       orientation: vertical;
+      margin-top: 12;
+      margin-bottom: 12;
+      margin-start: 12;
+      margin-end: 12;
       spacing: 0;
-      // Scrollable area for signatures (unlimited)
-      ScrolledWindow {
-        hscrollbar-policy: never;
-        vscrollbar-policy: automatic;
-        max-content-height: 400;
-        propagate-natural-height: true;
 
-        ListBox signatures_listbox {
-          selection-mode: none;
-          margin-top: 12;
-          margin-bottom: 12;
-          margin-start: 12;
-          margin-end: 12;
+      ListBox signatures_listbox {
+        selection-mode: none;
 
-          styles [
-            "boxed-list",
-          ]
+        styles [
+          "boxed-list",
+        ]
 
-          Adw.ButtonRow add_signature_row {
-            title: _("Add Signature");
-            start-icon-name: "list-add-symbolic";
-            action-name: "navigation.push";
-            action-target: "'new-signature'";
-          }
+        Adw.ButtonRow add_signature_row {
+          title: _("Add Signature");
+          start-icon-name: "list-add-symbolic";
+          action-name: "navigation.push";
+          action-target: "'new-signature'";
         }
       }
     }

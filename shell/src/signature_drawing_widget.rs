@@ -532,6 +532,9 @@ mod imp {
 
                                 *imp.background_pixbuf.borrow_mut() = Some(processed_pixbuf);
 
+                                imp.update_placeholder_visibility();
+                                imp.drawing_area.queue_draw();
+
                                 log::debug!("File uploaded and processed successfully");
 
                                 imp.update_placeholder_visibility();

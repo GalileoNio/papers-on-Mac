@@ -3,8 +3,12 @@ use crate::signature_manager::PpsSignatureManager;
 use std::cell::Cell;
 
 // Preview dimensions for signature list items
-const SIGNATURE_PREVIEW_MAX_WIDTH: f64 = 120.0;
-const SIGNATURE_PREVIEW_MAX_HEIGHT: f64 = 60.0;
+const SIGNATURE_PREVIEW_MAX_WIDTH: f64 = 100.0;
+const SIGNATURE_PREVIEW_MAX_HEIGHT: f64 = 45.0;
+
+// Row spacing constants for consistent heights
+const SIGNATURE_ROW_MARGIN_VERTICAL: i32 = 6;
+const SIGNATURE_ROW_PADDING_VERTICAL: i32 = 12;
 
 mod imp {
     use super::*;
@@ -35,6 +39,8 @@ mod imp {
         // Radio buttons are hidden for manual signing (default) but shown in the digital
         #[property(name = "show-radio-buttons", get, set)]
         pub(super) show_radio_buttons: Cell<bool>,
+        #[property(name = "show-details", get, set, default = false)]
+        pub(super) show_details: Cell<bool>,
 
         // Dummy radio button used as group anchor for radio button grouping
         pub(super) dummy_radio_button: gtk::CheckButton,
@@ -52,6 +58,7 @@ mod imp {
                 has_signatures: Default::default(),
                 selected_signature: Default::default(),
                 show_radio_buttons: Cell::new(false),
+                show_details: Cell::new(false),
                 dummy_radio_button: gtk::CheckButton::builder().visible(false).build(),
             }
         }
@@ -162,12 +169,14 @@ mod imp {
             }
         }
 
-        // Refresh the signature list from backend (private - called via signal)
-        pub(super) fn refresh_signature_list(&self) {
+        // Refresh the signature list from backend
+        pub fn refresh_signature_list(&self) {
             let manager_ref = self.signature_manager.borrow();
             let Some(manager) = manager_ref.as_ref() else {
                 return;
             };
+
+            let show_details = self.show_details.get();
 
             // Clear existing signature rows, keeping the "Add Signature" row
             let add_row = &*self.add_signature_row;
@@ -181,7 +190,7 @@ mod imp {
 
             let signatures = manager.list_signatures();
 
-            if signatures.is_empty() {
+            if signatures.is_empty() && !show_details {
                 self.signatures_stack.set_visible_child(&*self.empty_state);
                 self.obj().set_has_signatures(false);
                 *self.selected_signature.borrow_mut() = None;
@@ -191,18 +200,40 @@ mod imp {
             } else {
                 self.signatures_stack
                     .set_visible_child(&*self.list_container);
-                self.obj().set_has_signatures(true);
+                self.obj().set_has_signatures(!signatures.is_empty());
+
+                // In show_details mode, prepend "No Visible Signature" row at index 0
+                let start_index = if show_details {
+                    let no_sig_row = self.obj().create_no_visible_signature_row();
+                    self.signatures_listbox.insert(&no_sig_row, 0);
+                    1
+                } else {
+                    0
+                };
 
                 // Add signature rows before the "Add Signature" row
                 for (index, sig) in signatures.iter().enumerate() {
                     let row = self.obj().create_signature_row(sig);
-                    self.signatures_listbox.insert(&row, index as i32);
+                    self.signatures_listbox
+                        .insert(&row, (start_index + index) as i32);
                 }
 
-                // Restore selection if we have a previously selected signature
+                // Restore selection or default to "No Visible Signature"
                 let maybe_selected = self.selected_signature.borrow().clone();
                 if let Some(ref id) = maybe_selected {
                     self.tick_radio_for_signature(id);
+                } else if show_details {
+                    // Default-activate the "No Visible Signature" radio button
+                    if let Some(row) = self.signatures_listbox.row_at_index(0) {
+                        let radio: Option<gtk::CheckButton> = unsafe {
+                            row.data::<gtk::CheckButton>("radio-button")
+                                .as_ref()
+                                .map(|ptr| ptr.as_ref().clone())
+                        };
+                        if let Some(radio) = radio {
+                            radio.set_active(true);
+                        }
+                    }
                 }
             }
         }
@@ -335,6 +366,46 @@ impl PpsVisualSignatureChooser {
         row
     }
 
+    // Create the "No Visible Signature" row
+    fn create_no_visible_signature_row(&self) -> adw::ActionRow {
+        let imp = self.imp();
+
+        let row = adw::ActionRow::builder()
+            .title("No Visible Signature")
+            .build();
+
+        let radio_button = gtk::CheckButton::builder()
+            .group(&imp.dummy_radio_button)
+            .valign(gtk::Align::Center)
+            .build();
+
+        radio_button.connect_toggled(glib::clone!(
+            #[weak(rename_to = chooser)]
+            self,
+            move |button| {
+                if button.is_active() {
+                    chooser.on_no_visible_signature_selected();
+                }
+            }
+        ));
+
+        row.add_prefix(&radio_button);
+        row.set_activatable_widget(Some(&radio_button));
+
+        // Set consistent height matching signature rows with inner card
+        let min_height = (SIGNATURE_PREVIEW_MAX_HEIGHT as i32)
+            + (SIGNATURE_ROW_MARGIN_VERTICAL * 2)
+            + SIGNATURE_ROW_PADDING_VERTICAL;
+        row.set_height_request(min_height);
+
+        unsafe {
+            row.set_data("no-visible-signature", true);
+            row.set_data("radio-button", radio_button);
+        }
+
+        row
+    }
+
     // Handle radio button selection
     fn on_radio_button_selected(&self, signature_id: &str) {
         *self.imp().selected_signature.borrow_mut() = Some(signature_id.to_string());
@@ -445,5 +516,22 @@ impl PpsVisualSignatureChooser {
             f(&chooser, signature_id);
             None
         })
+    }
+
+    pub fn refresh_signature_list(&self) {
+        self.imp().refresh_signature_list();
+    }
+
+    // Clear the selected signature and emit selection-changed with None.
+    // Used when the "No Visible Signature" row is chosen.
+    pub fn on_no_visible_signature_selected(&self) {
+        *self.imp().selected_signature.borrow_mut() = None;
+        self.notify("selected-signature");
+        self.emit_by_name::<()>("selection-changed", &[&Option::<String>::None]);
+    }
+
+    // Activate the "No Visible Signature" row, clearing the current selection.
+    pub fn select_no_visible_signature(&self) {
+        self.on_no_visible_signature_selected();
     }
 }

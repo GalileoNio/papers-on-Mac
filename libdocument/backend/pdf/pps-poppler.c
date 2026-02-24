@@ -4541,9 +4541,14 @@ pdf_document_signatures_sign (PpsDocumentSignatures *document,
 		poppler_signing_data_set_document_user_password (signing_data, pps_signature_get_user_password (signature));
 
 	rect = pps_signature_get_rect (signature);
-	signing_rect = pps_rect_to_poppler (page, rect);
+	if (rect) {
+		signing_rect = pps_rect_to_poppler (page, rect);
+		poppler_signing_data_set_signature_rectangle (signing_data, &signing_rect);
+	}
 
-	poppler_signing_data_set_signature_rectangle (signing_data, &signing_rect);
+	/* Set signature image path if provided */
+	if (pps_signature_get_image_path (signature))
+		poppler_signing_data_set_image_path (signing_data, pps_signature_get_image_path (signature));
 
 	task = g_task_new (document, cancellable, callback, user_data);
 

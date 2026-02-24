@@ -82,6 +82,14 @@ const char *
 pps_signature_get_signature_left (PpsSignature *self);
 
 PPS_PUBLIC
+void pps_signature_set_image_path (PpsSignature *self,
+                                   const char *image_path);
+
+PPS_PUBLIC
+const char *
+pps_signature_get_image_path (PpsSignature *self);
+
+PPS_PUBLIC
 void pps_signature_set_font_size (PpsSignature *self,
                                   gint size);
 

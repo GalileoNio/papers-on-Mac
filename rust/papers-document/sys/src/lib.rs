@@ -3111,6 +3111,8 @@ extern "C" {
         self_: *mut PpsSignature,
         signature_left: *const c_char,
     );
+    pub fn pps_signature_set_image_path(self_: *mut PpsSignature, image_path: *const c_char);
+    pub fn pps_signature_get_image_path(self_: *mut PpsSignature) -> *const c_char;
     pub fn pps_signature_set_user_password(self_: *mut PpsSignature, password: *const c_char);
 
     //=========================================================================

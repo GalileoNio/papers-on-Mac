@@ -291,3 +291,11 @@ window.pps-annotation-window textview {
 .dotbox:disabled {
     background-color: transparent;
 }
+
+/* Signature content card styling for digital signature mode */
+.signature-content-card {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 10px;
+}
