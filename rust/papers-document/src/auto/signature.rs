@@ -86,6 +86,16 @@ pub trait SignatureExt: IsA<Signature> + 'static {
         unsafe { ffi::pps_signature_get_font_size(self.as_ref().to_glib_none().0) }
     }
 
+    #[doc(alias = "pps_signature_get_image_path")]
+    #[doc(alias = "get_image_path")]
+    fn image_path(&self) -> Option<glib::GString> {
+        unsafe {
+            from_glib_none(ffi::pps_signature_get_image_path(
+                self.as_ref().to_glib_none().0,
+            ))
+        }
+    }
+
     #[doc(alias = "pps_signature_get_left_font_size")]
     #[doc(alias = "get_left_font_size")]
     fn left_font_size(&self) -> i32 {
@@ -210,6 +220,16 @@ pub trait SignatureExt: IsA<Signature> + 'static {
     fn set_font_size(&self, size: i32) {
         unsafe {
             ffi::pps_signature_set_font_size(self.as_ref().to_glib_none().0, size);
+        }
+    }
+
+    #[doc(alias = "pps_signature_set_image_path")]
+    fn set_image_path(&self, image_path: &str) {
+        unsafe {
+            ffi::pps_signature_set_image_path(
+                self.as_ref().to_glib_none().0,
+                image_path.to_glib_none().0,
+            );
         }
     }
 

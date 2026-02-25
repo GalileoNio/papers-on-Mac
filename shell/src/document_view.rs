@@ -191,18 +191,10 @@ mod imp {
         #[template_child]
         pub(super) rect_small_alert: TemplateChild<adw::AlertDialog>,
         pub(super) signature: RefCell<Option<papers_document::Signature>>,
-        pub(super) certificate_info: RefCell<Option<papers_document::CertificateInfo>>,
         pub(super) signature_page: Cell<u32>,
         pub(super) signature_bounding_box: RefCell<Option<papers_document::Rectangle>>,
         pub(super) signature_manager:
             std::cell::OnceCell<crate::signature_manager::PpsSignatureManager>,
-        pub(super) visual_signature_path: RefCell<Option<String>>,
-        pub(super) sig_show_name: Cell<bool>,
-        pub(super) sig_show_distinguished_name: Cell<bool>,
-        pub(super) sig_show_date: Cell<bool>,
-        pub(super) sig_show_location: Cell<bool>,
-        pub(super) sig_show_reason: Cell<bool>,
-        pub(super) sig_show_labels: Cell<bool>,
 
         // Job
         pub(super) save_job: RefCell<Option<papers_view::JobSave>>,

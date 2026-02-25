@@ -3,6 +3,105 @@ use papers_document::CertificateInfo;
 
 use std::cell::RefCell;
 
+pub struct PpsSignatureDisplayOptions {
+    pub visual_signature_path: Option<String>,
+    pub show_name: bool,
+    pub show_distinguished_name: bool,
+    pub show_date: bool,
+    pub location: Option<String>,
+    pub reason: Option<String>,
+    pub show_labels: bool,
+}
+
+impl PpsSignatureDisplayOptions {
+    pub fn build_text_parts(&self, cert: Option<&CertificateInfo>) -> Vec<String> {
+        let show_labels = self.show_labels;
+        let mut text_parts = Vec::new();
+
+        let subject_common_name = cert
+            .and_then(|c| c.subject_common_name())
+            .unwrap_or_default();
+
+        if self.show_name {
+            if show_labels {
+                text_parts.push(
+                    formatx!(
+                        gettext("Digitally signed by {}"),
+                        subject_common_name.as_str()
+                    )
+                    .expect("Wrong format in translated string"),
+                );
+            } else {
+                text_parts.push(subject_common_name.to_string());
+            }
+        }
+
+        if self.show_distinguished_name {
+            let mut dn_parts: Vec<String> = Vec::new();
+            if let Some(cn) = cert.and_then(|c| c.subject_common_name()) {
+                if !cn.is_empty() {
+                    dn_parts.push(format!("CN={}", cn));
+                }
+            }
+            if let Some(org) = cert.and_then(|c| c.subject_organization()) {
+                if !org.is_empty() {
+                    dn_parts.push(format!("O={}", org));
+                }
+            }
+            let dn = dn_parts.join(", ");
+            if !dn.is_empty() {
+                if show_labels {
+                    text_parts.push(
+                        formatx!(gettext("DN: {}"), dn.as_str())
+                            .expect("Wrong format in translated string"),
+                    );
+                } else {
+                    text_parts.push(dn);
+                }
+            }
+        }
+
+        if self.show_date {
+            let time = glib::DateTime::now_local()
+                .unwrap()
+                .format_iso8601()
+                .unwrap();
+            if show_labels {
+                text_parts.push(
+                    formatx!(gettext("Date: {}"), time.as_str())
+                        .expect("Wrong format in translated string"),
+                );
+            } else {
+                text_parts.push(time.to_string());
+            }
+        }
+
+        if let Some(ref loc) = self.location {
+            if show_labels {
+                text_parts.push(
+                    formatx!(gettext("Location: {}"), loc.as_str())
+                        .expect("Wrong format in translated string"),
+                );
+            } else {
+                text_parts.push(loc.clone());
+            }
+        }
+
+        if let Some(ref reason) = self.reason {
+            if show_labels {
+                text_parts.push(
+                    formatx!(gettext("Reason: {}"), reason.as_str())
+                        .expect("Wrong format in translated string"),
+                );
+            } else {
+                text_parts.push(reason.clone());
+            }
+        }
+
+        text_parts
+    }
+}
+
 mod imp {
     use super::*;
 
@@ -33,9 +132,9 @@ mod imp {
         #[template_child]
         pub(super) toggle_date: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub(super) toggle_location: TemplateChild<adw::SwitchRow>,
+        pub(super) location_entry: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub(super) toggle_reason: TemplateChild<adw::SwitchRow>,
+        pub(super) reason_entry: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub(super) toggle_labels: TemplateChild<adw::SwitchRow>,
 
@@ -132,11 +231,19 @@ mod imp {
                 &self.toggle_name,
                 &self.toggle_distinguished_name,
                 &self.toggle_date,
-                &self.toggle_location,
-                &self.toggle_reason,
                 &self.toggle_labels,
             ] {
                 toggle.connect_active_notify(glib::clone!(
+                    #[weak(rename_to = imp)]
+                    self,
+                    move |_| {
+                        imp.update_preview();
+                    }
+                ));
+            }
+
+            for entry in [&self.location_entry, &self.reason_entry] {
+                entry.connect_changed(glib::clone!(
                     #[weak(rename_to = imp)]
                     self,
                     move |_| {
@@ -310,7 +417,7 @@ mod imp {
                 .as_ref()
                 .and_then(|cert| cert.subject_common_name())
                 .map(|s| s.to_string())
-                .unwrap_or_else(|| "My Signature".to_string());
+                .unwrap_or_else(|| gettext("My Signature"));
 
             let pixbuf = match widget.get_pixbuf() {
                 Ok(p) => p,
@@ -387,73 +494,9 @@ mod imp {
                 preview_box.append(&placeholder);
             }
 
-            let show_labels = self.toggle_labels.is_active();
-            let mut text_parts = Vec::new();
-
-            let cert_name = self
-                .selected_certificate
-                .borrow()
-                .as_ref()
-                .and_then(|cert| cert.subject_common_name())
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "Signer Name".to_string());
-
-            if self.toggle_name.is_active() {
-                if show_labels {
-                    text_parts.push(
-                        formatx!(gettext("Digitally signed by {}"), cert_name.as_str())
-                            .expect("Wrong format in translated string"),
-                    );
-                } else {
-                    text_parts.push(cert_name.clone());
-                }
-            }
-
-            if self.toggle_distinguished_name.is_active() {
-                let (cn, org) = if let Some(cert) = self.selected_certificate.borrow().as_ref() {
-                    (
-                        cert.subject_common_name().unwrap_or_default().to_string(),
-                        cert.subject_organization().unwrap_or_default().to_string(),
-                    )
-                } else {
-                    ("".to_string(), "".to_string())
-                };
-                let dn = if org.is_empty() {
-                    cn.to_string()
-                } else {
-                    format!("CN={}, O={}", cn, org)
-                };
-                if show_labels {
-                    text_parts.push(
-                        formatx!(gettext("DN: {}"), dn.as_str())
-                            .expect("Wrong format in translated string"),
-                    );
-                } else {
-                    text_parts.push(dn);
-                }
-            }
-
-            if self.toggle_date.is_active() {
-                let time = glib::DateTime::now_local()
-                    .map(|dt| dt.format("%d.%m.%Y, %H:%M:%S %Z").unwrap_or_default())
-                    .unwrap_or_default();
-                if show_labels {
-                    text_parts.push(
-                        formatx!(gettext("Date: {}"), time.as_str())
-                            .expect("Wrong format in translated string"),
-                    );
-                } else {
-                    text_parts.push(time.to_string());
-                }
-            }
-
-            if self.toggle_location.is_active() && show_labels {
-                text_parts.push(gettext("Location:").to_string());
-            }
-
-            if self.toggle_reason.is_active() && show_labels {
-                text_parts.push(gettext("Reason:").to_string());
-            }
+            let cert_borrow = self.selected_certificate.borrow();
+            let opts = self.obj().display_options();
+            let text_parts = opts.build_text_parts(cert_borrow.as_ref());
 
             if !text_parts.is_empty() {
                 let text_box = gtk::Box::builder()
@@ -588,27 +631,30 @@ impl PpsSignDigitallyDialog {
         imp.navigation_view.push_by_tag("new-signature");
     }
 
-    pub fn toggle_name_active(&self) -> bool {
-        self.imp().toggle_name.is_active()
-    }
-
-    pub fn toggle_distinguished_name_active(&self) -> bool {
-        self.imp().toggle_distinguished_name.is_active()
-    }
-
-    pub fn toggle_date_active(&self) -> bool {
-        self.imp().toggle_date.is_active()
-    }
-
-    pub fn toggle_location_active(&self) -> bool {
-        self.imp().toggle_location.is_active()
-    }
-
-    pub fn toggle_reason_active(&self) -> bool {
-        self.imp().toggle_reason.is_active()
-    }
-
-    pub fn toggle_labels_active(&self) -> bool {
-        self.imp().toggle_labels.is_active()
+    pub fn display_options(&self) -> PpsSignatureDisplayOptions {
+        let imp = self.imp();
+        PpsSignatureDisplayOptions {
+            visual_signature_path: imp.selected_signature_path.borrow().clone(),
+            show_name: imp.toggle_name.is_active(),
+            show_distinguished_name: imp.toggle_distinguished_name.is_active(),
+            show_date: imp.toggle_date.is_active(),
+            location: {
+                let t = imp.location_entry.text().to_string();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t)
+                }
+            },
+            reason: {
+                let t = imp.reason_entry.text().to_string();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t)
+                }
+            },
+            show_labels: imp.toggle_labels.is_active(),
+        }
     }
 }

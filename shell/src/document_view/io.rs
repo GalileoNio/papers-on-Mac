@@ -7,6 +7,11 @@ use papers_view::{JobPriority, JobSignatures};
 use super::*;
 use cairo as cairo_rs;
 
+fn save_error_message(name: impl std::fmt::Display + std::fmt::Debug) -> String {
+    formatx!(gettext("The file could not be saved as {}."), name)
+        .expect("Wrong format in translated string")
+}
+
 // Constants for manual signature placement
 const SIGNATURE_MARGIN: f64 = 50.0;
 const SIGNATURE_MAX_WIDTH: f64 = 100.0;
@@ -379,11 +384,7 @@ impl imp::PpsDocumentView {
                     if !e.matches(gio::IOErrorEnum::Cancelled) {
                         obj.error_message(
                             Some(&e),
-                            &formatx!(
-                                gettext("The file could not be saved as \"{}\"."),
-                                dest.basename().unwrap_or_default().display().to_string()
-                            )
-                            .expect("Wrong format in translated string"),
+                            &save_error_message(dest.basename().unwrap_or_default().display()),
                         );
                     }
                 }
@@ -462,11 +463,7 @@ impl imp::PpsDocumentView {
                                         obj.close_after_save.set(false);
                                         obj.error_message(
                                             Some(&e),
-                                            &formatx!(
-                                                gettext("The file could not be saved as \"{}\"."),
-                                                job.uri().unwrap_or_default()
-                                            )
-                                            .expect("Wrong format in translated string"),
+                                            &save_error_message(job.uri().unwrap_or_default()),
                                         );
                                     }
                                     Ok(_) => {
@@ -510,94 +507,26 @@ impl imp::PpsDocumentView {
         self.view.start_signature_rect();
     }
 
-    fn certificate_selection_response(&self) {
-        let Some(certificate_info) = self.certificate_info.borrow().clone() else {
-            return;
-        };
+    fn certificate_selection_response(
+        &self,
+        cert: papers_document::CertificateInfo,
+        opts: crate::sign_digitally_dialog::PpsSignatureDisplayOptions,
+    ) {
+        let signature = papers_document::Signature::new(SignatureStatus::Invalid, &cert);
 
-        let signature =
-            papers_document::Signature::new(SignatureStatus::Invalid, &certificate_info);
-
-        let subject_common_name = certificate_info.subject_common_name().unwrap_or_default();
-        let show_labels = self.sig_show_labels.get();
-
-        // Compose signature text based on toggle states
-        let mut text_parts = Vec::new();
-
-        if self.sig_show_name.get() {
-            if show_labels {
-                text_parts.push(
-                    formatx!(
-                        gettext("Digitally signed by {}"),
-                        subject_common_name.as_str()
-                    )
-                    .expect("Wrong format in translated string"),
-                );
-            } else {
-                text_parts.push(subject_common_name.to_string());
-            }
-        }
-
-        if self.sig_show_distinguished_name.get() {
-            let cn = certificate_info.subject_common_name().unwrap_or_default();
-            let org = certificate_info.subject_organization().unwrap_or_default();
-            let dn = if org.is_empty() {
-                cn.to_string()
-            } else {
-                format!("CN={}, O={}", cn, org)
-            };
-            if show_labels {
-                text_parts.push(
-                    formatx!(gettext("DN: {}"), dn.as_str())
-                        .expect("Wrong format in translated string"),
-                );
-            } else {
-                text_parts.push(dn);
-            }
-        }
-
-        if self.sig_show_date.get() {
-            let time = glib::DateTime::now_local()
-                .unwrap()
-                .format_iso8601()
-                .unwrap();
-            if show_labels {
-                text_parts.push(
-                    formatx!(gettext("Date: {}"), time.as_str())
-                        .expect("Wrong format in translated string"),
-                );
-            } else {
-                text_parts.push(time.to_string());
-            }
-        }
-
-        if self.sig_show_location.get() && show_labels {
-            text_parts.push(gettext("Location:").to_string());
-        }
-
-        if self.sig_show_reason.get() && show_labels {
-            text_parts.push(gettext("Reason:").to_string());
-        }
-
+        let subject_common_name = cert.subject_common_name().unwrap_or_default();
+        let text_parts = opts.build_text_parts(Some(&cert));
         let signature_text = text_parts.join("\n");
         signature.set_signature(&signature_text);
         signature.set_signature_left(&subject_common_name);
 
-        // Check if visual signature is selected
-        let has_visual_signature = self.visual_signature_path.borrow().is_some();
-
-        // Set visual signature image path if selected
-        if let Some(image_path) = self.visual_signature_path.borrow().as_ref() {
+        if let Some(image_path) = opts.visual_signature_path.as_ref() {
             signature.set_image_path(image_path);
         }
 
         self.signature.replace(Some(signature));
 
-        // Clear the visual signature path for next time
-        self.visual_signature_path.replace(None);
-
-        // If no visual signature, skip rectangle drawing and go directly to save dialog
-        if has_visual_signature {
+        if opts.visual_signature_path.is_some() {
             self.draw_rect_action();
         } else {
             self.certificate_save_as_dialog();
@@ -627,20 +556,7 @@ impl imp::PpsDocumentView {
                 }
 
                 if let Some(cert) = dlg.selected_certificate() {
-                    obj.certificate_info.replace(Some(cert));
-
-                    obj.visual_signature_path
-                        .replace(dlg.selected_signature_path());
-
-                    obj.sig_show_name.set(dlg.toggle_name_active());
-                    obj.sig_show_distinguished_name
-                        .set(dlg.toggle_distinguished_name_active());
-                    obj.sig_show_date.set(dlg.toggle_date_active());
-                    obj.sig_show_location.set(dlg.toggle_location_active());
-                    obj.sig_show_reason.set(dlg.toggle_reason_active());
-                    obj.sig_show_labels.set(dlg.toggle_labels_active());
-
-                    obj.certificate_selection_response();
+                    obj.certificate_selection_response(cert, dlg.display_options());
                 } else {
                     log::warn!("No usable signing certificate found");
                 }
@@ -664,7 +580,6 @@ impl imp::PpsDocumentView {
         page_index: i32,
         point: Option<&papers_document::Point>,
     ) {
-        let toast_overlay = &*self.toast_overlay;
         log::info!("Applying signature to document: {}", signature_id);
 
         // Get signature manager and signature metadata
@@ -737,7 +652,7 @@ impl imp::PpsDocumentView {
                                             .title("Failed to create signature surface")
                                             .timeout(3)
                                             .build();
-                                        toast_overlay.add_toast(toast);
+                                        self.toast_overlay.add_toast(toast);
                                         return;
                                     }
                                 };
@@ -750,7 +665,7 @@ impl imp::PpsDocumentView {
                                         .title("Failed to render signature")
                                         .timeout(3)
                                         .build();
-                                    toast_overlay.add_toast(toast);
+                                    self.toast_overlay.add_toast(toast);
                                     return;
                                 }
                                 log::info!("Pixbuf painted successfully");
@@ -790,7 +705,7 @@ impl imp::PpsDocumentView {
                                     ))
                                     .timeout(3)
                                     .build();
-                                toast_overlay.add_toast(toast);
+                                self.toast_overlay.add_toast(toast);
                             }
                             Err(e) => {
                                 log::error!("Failed to create cairo surface: {}", e);
@@ -798,7 +713,7 @@ impl imp::PpsDocumentView {
                                     .title("Failed to create signature surface")
                                     .timeout(3)
                                     .build();
-                                toast_overlay.add_toast(toast);
+                                self.toast_overlay.add_toast(toast);
                             }
                         }
                     }
@@ -808,7 +723,7 @@ impl imp::PpsDocumentView {
                             .title("Failed to load signature image")
                             .timeout(3)
                             .build();
-                        toast_overlay.add_toast(toast);
+                        self.toast_overlay.add_toast(toast);
                     }
                 }
             } else {
@@ -817,7 +732,7 @@ impl imp::PpsDocumentView {
                     .title("Failed to load signature")
                     .timeout(3)
                     .build();
-                toast_overlay.add_toast(toast);
+                self.toast_overlay.add_toast(toast);
             }
         } else {
             log::error!("Signature not found: {}", signature_id);
@@ -901,8 +816,6 @@ impl imp::PpsDocumentView {
                         if !e.matches(gio::IOErrorEnum::Cancelled) {
                             glib::g_warning!("", "Could not save signed file: {}", e.message());
                         }
-
-                        obj.certificate_info.take();
                     }
                 }
             }
