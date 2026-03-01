@@ -9,6 +9,7 @@ use config::GETTEXT_PACKAGE;
 mod annotation_properties_dialog;
 mod application;
 mod deps;
+mod digital_signature_chooser;
 mod document_view;
 mod file_monitor;
 mod find_sidebar;

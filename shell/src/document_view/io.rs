@@ -463,7 +463,11 @@ impl imp::PpsDocumentView {
                                         obj.close_after_save.set(false);
                                         obj.error_message(
                                             Some(&e),
-                                            &save_error_message(job.uri().unwrap_or_default()),
+                                            &formatx!(
+                                                gettext("The file could not be saved as \"{}\"."),
+                                                job.uri().unwrap_or_default()
+                                            )
+                                            .expect("Wrong format in translated string"),
                                         );
                                     }
                                     Ok(_) => {
@@ -540,6 +544,17 @@ impl imp::PpsDocumentView {
             .map(|d| d.available_signing_certificates())
             .unwrap_or_default();
 
+        if certs.is_empty() {
+            let dialog = adw::AlertDialog::new(
+                Some(&gettext("Certificate Required")),
+                Some(&gettext("A certificate is required to sign this document")),
+            );
+            dialog.add_response("close", &gettext("_Close"));
+            dialog.set_close_response("close");
+            dialog.present(Some(self.obj().as_ref()));
+            return;
+        }
+
         let document = self.document().unwrap();
         let dialog = crate::sign_digitally_dialog::PpsSignDigitallyDialog::new(
             self.signature_manager(),
@@ -603,9 +618,7 @@ impl imp::PpsDocumentView {
                     Ok(pixbuf) => {
                         log::info!("Loaded signature image");
 
-                        // Use provided page index
-                        let page = page_index;
-                        log::info!("Adding signature to page: {}", page);
+                        log::info!("Adding signature to page: {}", page_index);
 
                         let scale = (SIGNATURE_MAX_WIDTH / sig.width as f64)
                             .min(SIGNATURE_MAX_HEIGHT / sig.height as f64);
@@ -679,7 +692,7 @@ impl imp::PpsDocumentView {
                                 end_point.set_y(y + scaled_height);
 
                                 let _annot = self.annots_context.add_annotation_sync(
-                                    page,
+                                    page_index,
                                     papers_document::AnnotationType::Stamp,
                                     &start_point,
                                     &end_point,
@@ -701,7 +714,7 @@ impl imp::PpsDocumentView {
                                     .title(format!(
                                         "Signature \"{}\" added to page {}",
                                         sig.name,
-                                        page + 1
+                                        page_index + 1
                                     ))
                                     .timeout(3)
                                     .build();

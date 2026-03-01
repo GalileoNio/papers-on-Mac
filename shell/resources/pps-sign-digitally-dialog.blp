@@ -34,10 +34,8 @@ template $PpsSignDigitallyDialog: Adw.Dialog {
                 margin-end: 12;
                 margin-top: 12;
 
-                $PpsVisualSignatureChooser signature_chooser {
+                $PpsDigitalSignatureChooser digital_signature_chooser {
                   hexpand: true;
-                  show-details: true;
-                  show-radio-buttons: true;
                 }
               }
 
@@ -56,7 +54,7 @@ template $PpsSignDigitallyDialog: Adw.Dialog {
                     "boxed-list",
                   ]
 
-                  Adw.ActionRow {
+                  Adw.ActionRow choose_file_row {
                     title: _("Choose File");
                     subtitle: _("Manually add a certificate file");
 

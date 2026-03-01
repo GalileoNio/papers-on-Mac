@@ -19,6 +19,40 @@ pub struct SignatureMetadata {
     pub deletion_time: Option<String>,
 }
 
+// Metadata for a digital signature configuration (certificate + display options)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DigitalSignatureMetadata {
+    pub id: String,
+    pub name: String,
+    // Id of the visual SignatureMetadata to use, or None for no visible signature
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visual_signature_id: Option<String>,
+    pub show_name: bool,
+    pub show_distinguished_name: bool,
+    pub show_date: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub show_labels: bool,
+}
+
+impl DigitalSignatureMetadata {
+    pub fn new(id: String, name: String) -> Self {
+        Self {
+            id,
+            name,
+            visual_signature_id: None,
+            show_name: true,
+            show_distinguished_name: false,
+            show_date: true,
+            location: None,
+            reason: None,
+            show_labels: true,
+        }
+    }
+}
+
 /// Root metadata structure for the JSON file
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct MetadataFile {
@@ -333,6 +367,66 @@ mod imp {
                 .map(|_| Self::signature_path_for_id(id))
         }
 
+        fn digital_signatures_path() -> PathBuf {
+            Self::get_signatures_dir().join("digital-signatures.json")
+        }
+
+        fn load_digital_signatures(&self) -> Vec<DigitalSignatureMetadata> {
+            let path = Self::digital_signatures_path();
+            let Ok(data) = std::fs::read_to_string(&path) else {
+                return vec![];
+            };
+            serde_json::from_str(&data).unwrap_or_default()
+        }
+
+        fn write_digital_signatures(
+            &self,
+            profiles: &[DigitalSignatureMetadata],
+        ) -> Result<(), glib::Error> {
+            let path = Self::digital_signatures_path();
+            let content = serde_json::to_string_pretty(profiles).map_err(|e| {
+                glib::Error::new(
+                    glib::FileError::Failed,
+                    &format!("Failed to serialize digital signatures: {}", e),
+                )
+            })?;
+            std::fs::write(&path, content).map_err(|e| {
+                glib::Error::new(
+                    glib::FileError::Failed,
+                    &format!("Failed to write digital-signatures.json: {}", e),
+                )
+            })
+        }
+
+        pub(super) fn get_digital_signatures(&self) -> Vec<DigitalSignatureMetadata> {
+            self.load_digital_signatures()
+        }
+
+        pub(super) fn get_digital_signature(&self, id: &str) -> Option<DigitalSignatureMetadata> {
+            self.load_digital_signatures()
+                .into_iter()
+                .find(|p| p.id == id)
+        }
+
+        pub(super) fn save_digital_signature(
+            &self,
+            profile: &DigitalSignatureMetadata,
+        ) -> Result<(), glib::Error> {
+            let mut profiles = self.load_digital_signatures();
+            if let Some(existing) = profiles.iter_mut().find(|p| p.id == profile.id) {
+                *existing = profile.clone();
+            } else {
+                profiles.push(profile.clone());
+            }
+            self.write_digital_signatures(&profiles)
+        }
+
+        pub(super) fn delete_digital_signature(&self, id: &str) -> Result<(), glib::Error> {
+            let mut profiles = self.load_digital_signatures();
+            profiles.retain(|p| p.id != id);
+            self.write_digital_signatures(&profiles)
+        }
+
         pub(super) fn update_signature(
             &self,
             id: &str,
@@ -431,5 +525,28 @@ impl PpsSignatureManager {
         pixbuf: &gdk_pixbuf::Pixbuf,
     ) -> Result<(), glib::Error> {
         self.imp().update_signature(id, name, pixbuf)
+    }
+
+    // Return all saved digital signature profiles
+    pub fn get_digital_signatures(&self) -> Vec<DigitalSignatureMetadata> {
+        self.imp().get_digital_signatures()
+    }
+
+    // Return a single digital signature profile by id
+    pub fn get_digital_signature(&self, id: &str) -> Option<DigitalSignatureMetadata> {
+        self.imp().get_digital_signature(id)
+    }
+
+    // Insert or update a digital signature profile
+    pub fn save_digital_signature(
+        &self,
+        profile: &DigitalSignatureMetadata,
+    ) -> Result<(), glib::Error> {
+        self.imp().save_digital_signature(profile)
+    }
+
+    // Remove a digital signature profile by id
+    pub fn delete_digital_signature(&self, id: &str) -> Result<(), glib::Error> {
+        self.imp().delete_digital_signature(id)
     }
 }

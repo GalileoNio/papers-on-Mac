@@ -1,4 +1,5 @@
 use crate::deps::*;
+use crate::signature_manager::DigitalSignatureMetadata;
 use papers_document::CertificateInfo;
 
 use std::cell::RefCell;
@@ -114,10 +115,16 @@ mod imp {
         #[template_child]
         pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
-        pub(super) signature_chooser:
-            TemplateChild<crate::visual_signature_chooser::PpsVisualSignatureChooser>,
+        pub(super) digital_signature_chooser:
+            TemplateChild<crate::digital_signature_chooser::PpsDigitalSignatureChooser>,
+        #[template_child]
+        pub(super) certificate_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub(super) choose_file_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         sign_document_button: TemplateChild<gtk::Button>,
+
+        pub(super) certificate_radio_group: RefCell<Option<gtk::CheckButton>>,
 
         // PAGE 2: Edit Visible Signature
         #[template_child]
@@ -147,6 +154,7 @@ mod imp {
         pub(super) selected_signature_path: RefCell<Option<String>>,
         pub(super) selected_certificate: RefCell<Option<CertificateInfo>>,
         pub(super) editing_signature_id: RefCell<Option<String>>,
+        pub(super) editing_profile_id: RefCell<Option<String>>,
         pub(super) auto_save_timeout_id: RefCell<Option<glib::SourceId>>,
         pub(super) should_sign: RefCell<bool>,
         pub(super) document: RefCell<Option<papers_document::Document>>,
@@ -172,38 +180,42 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            // Connect to signature selection changes
-            self.signature_chooser
+            // When a signing profile is selected, update selected_signature_path from its visual sig
+            self.digital_signature_chooser
                 .connect_selection_changed(glib::clone!(
-                    #[weak(rename_to = dialog)]
+                    #[weak(rename_to = imp)]
                     self,
-                    move |_, signature_id| {
-                        if let Some(sig_id) = signature_id {
-                            let manager = dialog.signature_chooser.signature_manager();
+                    move |chooser, profile_id| {
+                        if let Some(ref id) = profile_id {
+                            let manager = chooser.signature_manager();
                             if let Some(manager) = manager {
-                                if let Some(path) = manager.get_signature_path(&sig_id) {
-                                    dialog
-                                        .selected_signature_path
-                                        .replace(Some(path.to_string_lossy().to_string()));
+                                if let Some(profile) = manager.get_digital_signature(id) {
+                                    if let Some(ref visual_id) = profile.visual_signature_id {
+                                        if let Some(path) = manager.get_signature_path(visual_id) {
+                                            imp.selected_signature_path
+                                                .replace(Some(path.to_string_lossy().to_string()));
+                                            return;
+                                        }
+                                    }
                                 }
                             }
-                        } else {
-                            dialog.selected_signature_path.replace(None);
                         }
+                        imp.selected_signature_path.replace(None);
                     }
                 ));
 
-            // Connect signature_chooser "edit-signature" → navigate to edit-visible-signature page
-            self.signature_chooser.connect_local(
-                "edit-signature",
+            // "edit-profile" navigates to edit-visible-signature page
+            self.digital_signature_chooser.connect_local(
+                "edit-profile",
                 false,
                 glib::clone!(
                     #[weak(rename_to = imp)]
                     self,
                     #[upgrade_or]
                     None,
-                    move |_values| {
-                        imp.obj().navigate_to_edit_visible_signature();
+                    move |values| {
+                        let profile_id = values[1].get::<String>().unwrap_or_default();
+                        imp.obj().navigate_to_edit_profile(&profile_id);
                         None
                     }
                 ),
@@ -290,23 +302,13 @@ mod imp {
                             imp.cancel_auto_save_timeout();
                             imp.reset_new_signature_form();
                             imp.edit_signature_chooser.refresh_signature_list();
-                            imp.signature_chooser.refresh_signature_list();
                         }
                         Some("edit-visible-signature") => {
                             imp.obj().set_content_height(500);
-                            if let Some(sig_id) = imp.edit_signature_chooser.selected_signature() {
-                                imp.signature_chooser
-                                    .set_selected_signature(Some(sig_id.clone()));
-                                let manager = imp.signature_chooser.signature_manager();
-                                if let Some(manager) = manager {
-                                    if let Some(path) = manager.get_signature_path(&sig_id) {
-                                        imp.selected_signature_path
-                                            .replace(Some(path.to_string_lossy().to_string()));
-                                    }
-                                }
+                            if imp.editing_profile_id.borrow().is_some() {
+                                imp.obj().save_editing_profile();
                             } else {
-                                imp.signature_chooser.select_no_visible_signature();
-                                imp.selected_signature_path.replace(None);
+                                imp.digital_signature_chooser.refresh_profiles();
                             }
                         }
                         _ => {}
@@ -367,8 +369,16 @@ mod imp {
 
         #[template_callback]
         fn on_delete_visible_signature_clicked(&self) {
-            self.signature_chooser.select_no_visible_signature();
-            self.selected_signature_path.replace(None);
+            if let Some(ref profile_id) = self.editing_profile_id.borrow().clone() {
+                let manager = self.edit_signature_chooser.signature_manager();
+                if let Some(manager) = manager {
+                    if let Err(e) = manager.delete_digital_signature(profile_id) {
+                        log::error!("Failed to delete signing profile: {}", e);
+                    }
+                }
+            }
+            // Clear before popping so connect_popped doesn't re-save the deleted profile.
+            *self.editing_profile_id.borrow_mut() = None;
             self.navigation_view.pop();
         }
     }
@@ -406,7 +416,7 @@ mod imp {
                 return;
             }
 
-            let Some(manager) = self.signature_chooser.signature_manager() else {
+            let Some(manager) = self.edit_signature_chooser.signature_manager() else {
                 log::error!("Auto-save: No signature manager");
                 return;
             };
@@ -442,7 +452,7 @@ mod imp {
 
             match result {
                 Ok(_) => {
-                    self.signature_chooser.refresh_signature_list();
+                    self.edit_signature_chooser.refresh_signature_list();
                 }
                 Err(e) => {
                     log::error!("Auto-save failed: {}", e);
@@ -531,7 +541,7 @@ mod imp {
 
         pub(super) fn load_signature_for_editing(&self, id: &str) -> Result<(), String> {
             let manager = self
-                .signature_chooser
+                .edit_signature_chooser
                 .signature_manager()
                 .ok_or_else(|| "No signature manager".to_string())?;
 
@@ -572,7 +582,7 @@ impl PpsSignDigitallyDialog {
 
         dialog
             .imp()
-            .signature_chooser
+            .digital_signature_chooser
             .set_signature_manager(Some(signature_manager.clone()));
 
         dialog
@@ -580,14 +590,64 @@ impl PpsSignDigitallyDialog {
             .edit_signature_chooser
             .set_signature_manager(Some(signature_manager.clone()));
 
-        if let Some(cert) = certificates.first() {
-            dialog
-                .imp()
-                .selected_certificate
-                .replace(Some(cert.clone()));
-        }
+        dialog.set_certificates(certificates);
 
         dialog
+    }
+
+    fn set_certificates(&self, certificates: &[CertificateInfo]) {
+        let imp = self.imp();
+        let list_box = &imp.certificate_list;
+
+        // Remove any previously added certificate rows (keep the static "Choose File" row)
+        while let Some(row) = list_box.row_at_index(0) {
+            if row == imp.choose_file_row.get().upcast::<gtk::ListBoxRow>() {
+                break;
+            }
+            list_box.remove(&row);
+        }
+
+        imp.certificate_radio_group.replace(None);
+
+        for (index, cert) in certificates.iter().enumerate() {
+            let row = adw::ActionRow::builder()
+                .title(cert.id().unwrap_or_default())
+                .subtitle(cert.subject_common_name().unwrap_or_default())
+                .build();
+
+            let check_button = gtk::CheckButton::builder()
+                .valign(gtk::Align::Center)
+                .build();
+
+            let group = imp.certificate_radio_group.borrow();
+            check_button.set_group(group.as_ref());
+            drop(group);
+
+            if index == 0 {
+                imp.certificate_radio_group
+                    .replace(Some(check_button.clone()));
+                check_button.set_active(true);
+                imp.selected_certificate.replace(Some(cert.clone()));
+            }
+
+            let cert_clone = cert.clone();
+            check_button.connect_toggled(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |button| {
+                    if button.is_active() {
+                        dialog
+                            .imp()
+                            .selected_certificate
+                            .replace(Some(cert_clone.clone()));
+                    }
+                }
+            ));
+
+            row.add_prefix(&check_button);
+            row.set_activatable_widget(Some(&check_button));
+            list_box.insert(&row, index as i32);
+        }
     }
 
     pub fn selected_certificate(&self) -> Option<CertificateInfo> {
@@ -606,15 +666,114 @@ impl PpsSignDigitallyDialog {
         &self.imp().toast_overlay
     }
 
-    pub fn navigate_to_edit_visible_signature(&self) {
+    pub fn navigate_to_edit_profile(&self, profile_id: &str) {
         let imp = self.imp();
+        *imp.editing_profile_id.borrow_mut() = Some(profile_id.to_string());
 
-        if let Some(sig_id) = imp.signature_chooser.selected_signature() {
-            imp.edit_signature_chooser
-                .set_selected_signature(Some(sig_id));
+        let manager = imp.edit_signature_chooser.signature_manager();
+        if let Some(manager) = manager {
+            if let Some(profile) = manager.get_digital_signature(profile_id) {
+                // Existing profile: populate edit page from saved values
+                if let Some(ref visual_id) = profile.visual_signature_id {
+                    imp.edit_signature_chooser
+                        .set_selected_signature(Some(visual_id.clone()));
+                } else {
+                    imp.edit_signature_chooser.select_no_visible_signature();
+                }
+                imp.toggle_name.set_active(profile.show_name);
+                imp.toggle_distinguished_name
+                    .set_active(profile.show_distinguished_name);
+                imp.toggle_date.set_active(profile.show_date);
+                imp.location_entry
+                    .set_text(&profile.location.unwrap_or_default());
+                imp.reason_entry
+                    .set_text(&profile.reason.unwrap_or_default());
+                imp.toggle_labels.set_active(profile.show_labels);
+            } else {
+                // New profile: reset to defaults
+                imp.edit_signature_chooser.select_no_visible_signature();
+                imp.toggle_name.set_active(true);
+                imp.toggle_distinguished_name.set_active(false);
+                imp.toggle_date.set_active(true);
+                imp.location_entry.set_text("");
+                imp.reason_entry.set_text("");
+                imp.toggle_labels.set_active(true);
+            }
         }
 
         imp.navigation_view.push_by_tag("edit-visible-signature");
+    }
+
+    fn save_editing_profile(&self) {
+        let imp = self.imp();
+        let Some(ref profile_id) = imp.editing_profile_id.borrow().clone() else {
+            return;
+        };
+
+        let manager = imp.edit_signature_chooser.signature_manager();
+        let Some(manager) = manager else { return };
+
+        let existing = manager.get_digital_signature(profile_id);
+        let visual_sig = imp.edit_signature_chooser.selected_signature();
+
+        // Discard a new profile if no visual signature was chosen.
+        if existing.is_none() && visual_sig.is_none() {
+            *imp.editing_profile_id.borrow_mut() = None;
+            return;
+        }
+
+        let existing_name = existing.map(|p| p.name).unwrap_or_else(|| {
+            // Derive name from visual signature if one is selected
+            visual_sig
+                .as_ref()
+                .and_then(|vid| manager.get_signature(vid))
+                .map(|s| s.name)
+                .unwrap_or_else(|| gettext("No Visible Signature"))
+        });
+
+        let location_text = imp.location_entry.text().to_string();
+        let reason_text = imp.reason_entry.text().to_string();
+
+        let profile = DigitalSignatureMetadata {
+            id: profile_id.clone(),
+            name: existing_name,
+            visual_signature_id: visual_sig,
+            show_name: imp.toggle_name.is_active(),
+            show_distinguished_name: imp.toggle_distinguished_name.is_active(),
+            show_date: imp.toggle_date.is_active(),
+            location: if location_text.is_empty() {
+                None
+            } else {
+                Some(location_text)
+            },
+            reason: if reason_text.is_empty() {
+                None
+            } else {
+                Some(reason_text)
+            },
+            show_labels: imp.toggle_labels.is_active(),
+        };
+
+        if let Err(e) = manager.save_digital_signature(&profile) {
+            log::error!("Failed to save signing profile: {}", e);
+        }
+
+        // Keep the saved profile selected after refresh.
+        imp.digital_signature_chooser
+            .set_selected_profile(Some(profile.id.clone()));
+        imp.digital_signature_chooser.refresh_profiles();
+
+        // Update selected_signature_path from the saved profile
+        if let Some(ref visual_id) = profile.visual_signature_id {
+            if let Some(path) = manager.get_signature_path(visual_id) {
+                imp.selected_signature_path
+                    .replace(Some(path.to_string_lossy().to_string()));
+            }
+        } else {
+            imp.selected_signature_path.replace(None);
+        }
+
+        *imp.editing_profile_id.borrow_mut() = None;
     }
 
     pub fn navigate_to_edit_signature(&self, signature_id: &str) {

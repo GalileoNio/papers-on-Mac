@@ -1,0 +1,30 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsDigitalSignatureChooser: Box {
+  orientation: vertical;
+  spacing: 0;
+
+  Box list_container {
+    orientation: vertical;
+    margin-top: 12;
+    margin-bottom: 12;
+    margin-start: 12;
+    margin-end: 12;
+    spacing: 0;
+
+    ListBox profiles_listbox {
+      selection-mode: none;
+
+      styles [
+        "boxed-list",
+      ]
+
+      Adw.ButtonRow add_profile_row {
+        title: _("Add Profile");
+        start-icon-name: "list-add-symbolic";
+        activated => $on_add_profile_clicked() swapped;
+      }
+    }
+  }
+}
