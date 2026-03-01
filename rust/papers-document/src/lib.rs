@@ -18,10 +18,12 @@ mod auto;
 mod document_backend_info;
 mod document_point;
 mod inktime;
+mod nss;
 mod path;
 mod point;
 mod rectangle;
 
 pub use auto::functions::*;
 pub use auto::*;
+pub use nss::*;
 pub use papers_document_sys as ffi;
