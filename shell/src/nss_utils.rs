@@ -51,16 +51,17 @@ fn discover_profiles(profile_dir: &Path, app_name: &str, databases: &mut Vec<Nss
     if let Ok(entries) = fs::read_dir(profile_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() && is_nss_database(&path) {
-                if let Some(profile_name) = path.file_name().and_then(|n| n.to_str()) {
-                    // Skip Crash Reports and hidden directories
-                    if !profile_name.contains("Crash") && !profile_name.starts_with('.') {
-                        databases.push(NssDatabaseInfo::new(
-                            path.clone(),
-                            app_name.to_string(),
-                            Some(profile_name.to_string()),
-                        ));
-                    }
+            if path.is_dir()
+                && is_nss_database(&path)
+                && let Some(profile_name) = path.file_name().and_then(|n| n.to_str())
+            {
+                // Skip Crash Reports and hidden directories
+                if !profile_name.contains("Crash") && !profile_name.starts_with('.') {
+                    databases.push(NssDatabaseInfo::new(
+                        path.clone(),
+                        app_name.to_string(),
+                        Some(profile_name.to_string()),
+                    ));
                 }
             }
         }

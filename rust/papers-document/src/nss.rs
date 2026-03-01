@@ -57,7 +57,7 @@ type DigestIOFn = Option<unsafe extern "C" fn(*mut c_void, *mut c_uchar, c_ulong
 type NicknameCollisionCb =
     Option<unsafe extern "C" fn(*mut SECItem, *mut PRBool, *mut c_void) -> *mut SECItem>;
 
-extern "C" {
+unsafe extern "C" {
     // Database slot management
     fn SECMOD_OpenUserDB(moduleSpec: *const c_char) -> *mut PK11SlotInfo;
     fn SECMOD_CloseUserDB(slot: *mut PK11SlotInfo) -> c_int;
@@ -290,11 +290,13 @@ pub fn import_certificate(cert_path: &Path, db_path: &Path, password: &str) -> R
 
 // Read a char* field from a CERTCertificate at the given byte offset.
 unsafe fn read_cert_string_field(cert: *const CERTCertificate, offset: usize) -> Option<String> {
-    let field_ptr = *((cert as *const u8).add(offset) as *const *const c_char);
-    if field_ptr.is_null() {
-        None
-    } else {
-        Some(CStr::from_ptr(field_ptr).to_string_lossy().into_owned())
+    unsafe {
+        let field_ptr = *((cert as *const u8).add(offset) as *const *const c_char);
+        if field_ptr.is_null() {
+            None
+        } else {
+            Some(CStr::from_ptr(field_ptr).to_string_lossy().into_owned())
+        }
     }
 }
 

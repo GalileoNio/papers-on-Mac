@@ -12,10 +12,12 @@ mod deps;
 mod document_view;
 mod file_monitor;
 mod find_sidebar;
+mod import_certificate_dialog;
 mod ink_transformation;
 #[cfg(feature = "with-keyring")]
 mod keyring;
 mod loader_view;
+mod nss_utils;
 mod page_selector;
 mod password_view;
 mod progress_message_area;
