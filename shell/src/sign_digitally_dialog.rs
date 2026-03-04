@@ -285,7 +285,7 @@ mod imp {
                         {
                             imp.reset_new_signature_form();
                         } else if page.tag().as_deref() == Some("edit-visible-signature") {
-                            imp.obj().set_content_height(700);
+                            imp.obj().set_content_height(750);
                             imp.update_preview();
                         }
                     }
@@ -304,7 +304,7 @@ mod imp {
                             imp.edit_signature_chooser.refresh_signature_list();
                         }
                         Some("edit-visible-signature") => {
-                            imp.obj().set_content_height(500);
+                            imp.obj().set_content_height(650);
                             if imp.editing_profile_id.borrow().is_some() {
                                 imp.obj().save_editing_profile();
                             } else {
@@ -722,14 +722,17 @@ impl PpsSignDigitallyDialog {
             return;
         }
 
-        let existing_name = existing.map(|p| p.name).unwrap_or_else(|| {
-            // Derive name from visual signature if one is selected
-            visual_sig
-                .as_ref()
-                .and_then(|vid| manager.get_signature(vid))
-                .map(|s| s.name)
-                .unwrap_or_else(|| gettext("No Visible Signature"))
-        });
+        let signing_name = imp
+            .selected_certificate
+            .borrow()
+            .as_ref()
+            .and_then(|cert| cert.subject_common_name())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+
+        let existing_name = existing
+            .map(|p| p.name)
+            .unwrap_or_else(|| signing_name.clone());
 
         let location_text = imp.location_entry.text().to_string();
         let reason_text = imp.reason_entry.text().to_string();

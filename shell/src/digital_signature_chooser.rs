@@ -167,7 +167,7 @@ mod imp {
         ) {
             let mut parts: Vec<String> = vec![];
             if profile.show_name {
-                parts.push(gettext("Name"));
+                parts.push(profile.name.clone());
             }
             if profile.show_distinguished_name {
                 parts.push(gettext("Distinguished Name"));
@@ -257,11 +257,6 @@ mod imp {
                 .margin_start(8)
                 .margin_end(8)
                 .build();
-            let title_label = gtk::Label::builder()
-                .label(&profile.name)
-                .xalign(0.0)
-                .build();
-            text_box.append(&title_label);
             if !subtitle.is_empty() {
                 let subtitle_label = gtk::Label::builder().label(&subtitle).xalign(0.0).build();
                 subtitle_label.add_css_class("caption");

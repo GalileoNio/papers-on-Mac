@@ -58,6 +58,8 @@ impl DigitalSignatureMetadata {
 struct MetadataFile {
     version: u32,
     signatures: Vec<SignatureMetadata>,
+    #[serde(default)]
+    digital_signatures: Vec<DigitalSignatureMetadata>,
 }
 
 impl Default for MetadataFile {
@@ -65,6 +67,7 @@ impl Default for MetadataFile {
         Self {
             version: 1,
             signatures: Vec::new(),
+            digital_signatures: Vec::new(),
         }
     }
 }
@@ -109,7 +112,7 @@ mod imp {
             if !dir.exists() {
                 std::fs::create_dir_all(&dir).map_err(|e| {
                     glib::Error::new(
-                        glib::FileError::Failed,
+                        gio::IOErrorEnum::Failed,
                         &format!("Failed to create signatures directory: {}", e),
                     )
                 })?;
@@ -147,14 +150,14 @@ mod imp {
 
             let content = std::fs::read_to_string(&path).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to read metadata.json: {}", e),
                 )
             })?;
 
             serde_json::from_str(&content).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::InvalidData,
                     &format!("Failed to parse metadata.json: {}", e),
                 )
             })
@@ -166,14 +169,14 @@ mod imp {
 
             let content = serde_json::to_string_pretty(metadata).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::InvalidData,
                     &format!("Failed to serialize metadata: {}", e),
                 )
             })?;
 
             std::fs::write(&path, content).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to write metadata.json: {}", e),
                 )
             })
@@ -185,7 +188,7 @@ mod imp {
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .expect("System time is before UNIX epoch")
-                .as_secs();
+                .as_millis();
             format!("sig_{}", timestamp)
         }
 
@@ -234,14 +237,14 @@ mod imp {
 
             let png_data = pixbuf.save_to_bufferv("png", &[]).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to encode signature as PNG: {}", e),
                 )
             })?;
 
             std::fs::write(&image_path, &png_data).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to save signature image: {}", e),
                 )
             })?;
@@ -289,7 +292,9 @@ mod imp {
                 .signatures
                 .iter_mut()
                 .find(|s| s.id == id)
-                .ok_or_else(|| glib::Error::new(glib::FileError::Noent, "Signature not found"))?;
+                .ok_or_else(|| {
+                    glib::Error::new(gio::IOErrorEnum::NotFound, "Signature not found")
+                })?;
 
             signature.pending_deletion = Some(true);
             signature.deletion_time = Some(Self::get_current_timestamp());
@@ -307,8 +312,9 @@ mod imp {
 
         pub(super) fn restore_from_deletion(&self, id: &str) -> Result<(), glib::Error> {
             // Verify existence before loading mutable metadata
-            self.get_signature(id)
-                .ok_or_else(|| glib::Error::new(glib::FileError::Noent, "Signature not found"))?;
+            self.get_signature(id).ok_or_else(|| {
+                glib::Error::new(gio::IOErrorEnum::NotFound, "Signature not found")
+            })?;
 
             let mut metadata = self.load_metadata()?;
 
@@ -336,18 +342,20 @@ mod imp {
             let had_entry = metadata.signatures.iter().any(|s| s.id == id);
             if !had_entry {
                 return Err(glib::Error::new(
-                    glib::FileError::Noent,
+                    gio::IOErrorEnum::NotFound,
                     "Signature not found",
                 ));
             }
 
-            if image_path.exists() {
-                std::fs::remove_file(&image_path).map_err(|e| {
-                    glib::Error::new(
-                        glib::FileError::Failed,
+            match std::fs::remove_file(&image_path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(glib::Error::new(
+                        gio::IOErrorEnum::Failed,
                         &format!("Failed to delete signature file: {}", e),
-                    )
-                })?;
+                    ))
+                }
             }
 
             metadata.signatures.retain(|s| s.id != id);
@@ -367,43 +375,27 @@ mod imp {
                 .map(|_| Self::signature_path_for_id(id))
         }
 
-        fn digital_signatures_path() -> PathBuf {
-            Self::get_signatures_dir().join("digital-signatures.json")
-        }
-
-        fn load_digital_signatures(&self) -> Vec<DigitalSignatureMetadata> {
-            let path = Self::digital_signatures_path();
-            let Ok(data) = std::fs::read_to_string(&path) else {
-                return vec![];
-            };
-            serde_json::from_str(&data).unwrap_or_default()
-        }
-
-        fn write_digital_signatures(
-            &self,
-            profiles: &[DigitalSignatureMetadata],
-        ) -> Result<(), glib::Error> {
-            let path = Self::digital_signatures_path();
-            let content = serde_json::to_string_pretty(profiles).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to serialize digital signatures: {}", e),
-                )
-            })?;
-            std::fs::write(&path, content).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to write digital-signatures.json: {}", e),
-                )
-            })
-        }
-
         pub(super) fn get_digital_signatures(&self) -> Vec<DigitalSignatureMetadata> {
-            self.load_digital_signatures()
+            if self.metadata.borrow().is_none() {
+                match self.load_metadata() {
+                    Ok(metadata) => {
+                        *self.metadata.borrow_mut() = Some(metadata);
+                    }
+                    Err(e) => {
+                        log::error!("Failed to load metadata: {}", e);
+                        return Vec::new();
+                    }
+                }
+            }
+            self.metadata
+                .borrow()
+                .as_ref()
+                .map(|m| m.digital_signatures.clone())
+                .unwrap_or_default()
         }
 
         pub(super) fn get_digital_signature(&self, id: &str) -> Option<DigitalSignatureMetadata> {
-            self.load_digital_signatures()
+            self.get_digital_signatures()
                 .into_iter()
                 .find(|p| p.id == id)
         }
@@ -412,19 +404,27 @@ mod imp {
             &self,
             profile: &DigitalSignatureMetadata,
         ) -> Result<(), glib::Error> {
-            let mut profiles = self.load_digital_signatures();
-            if let Some(existing) = profiles.iter_mut().find(|p| p.id == profile.id) {
+            let mut metadata = self.load_metadata()?;
+            if let Some(existing) = metadata
+                .digital_signatures
+                .iter_mut()
+                .find(|p| p.id == profile.id)
+            {
                 *existing = profile.clone();
             } else {
-                profiles.push(profile.clone());
+                metadata.digital_signatures.push(profile.clone());
             }
-            self.write_digital_signatures(&profiles)
+            self.save_metadata(&metadata)?;
+            *self.metadata.borrow_mut() = Some(metadata);
+            Ok(())
         }
 
         pub(super) fn delete_digital_signature(&self, id: &str) -> Result<(), glib::Error> {
-            let mut profiles = self.load_digital_signatures();
-            profiles.retain(|p| p.id != id);
-            self.write_digital_signatures(&profiles)
+            let mut metadata = self.load_metadata()?;
+            metadata.digital_signatures.retain(|p| p.id != id);
+            self.save_metadata(&metadata)?;
+            *self.metadata.borrow_mut() = Some(metadata);
+            Ok(())
         }
 
         pub(super) fn update_signature(
@@ -433,9 +433,9 @@ mod imp {
             name: &str,
             pixbuf: &gdk_pixbuf::Pixbuf,
         ) -> Result<(), glib::Error> {
-            let image_path = self
-                .get_signature_path(id)
-                .ok_or_else(|| glib::Error::new(glib::FileError::Noent, "Signature not found"))?;
+            let image_path = self.get_signature_path(id).ok_or_else(|| {
+                glib::Error::new(gio::IOErrorEnum::NotFound, "Signature not found")
+            })?;
 
             let mut metadata = self.load_metadata()?;
 
@@ -447,14 +447,14 @@ mod imp {
 
             let png_data = pixbuf.save_to_bufferv("png", &[]).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to encode signature as PNG: {}", e),
                 )
             })?;
 
             std::fs::write(&image_path, &png_data).map_err(|e| {
                 glib::Error::new(
-                    glib::FileError::Failed,
+                    gio::IOErrorEnum::Failed,
                     &format!("Failed to save signature image: {}", e),
                 )
             })?;

@@ -3,8 +3,8 @@ using Adw 1;
 
 template $PpsSignDigitallyDialog: Adw.Dialog {
   title: _("Sign Digitally");
-  content-width: 450;
-  content-height: 700;
+  content-width: 350;
+  content-height: 750;
 
   child: Adw.NavigationView navigation_view {
     // PAGE 1: Main selection page
@@ -113,101 +113,108 @@ template $PpsSignDigitallyDialog: Adw.Dialog {
           show-title: true;
         }
 
-        content: Box {
-          orientation: vertical;
-          spacing: 0;
-          // Preview of composed signature
-          Adw.PreferencesGroup {
-            margin-start: 12;
-            margin-end: 12;
-            margin-top: 12;
+        content: ScrolledWindow {
+          hscrollbar-policy: never;
+          vscrollbar-policy: automatic;
+          propagate-natural-height: true;
 
-            Box edit_signature_preview {
-              orientation: horizontal;
-              spacing: 12;
+          child: Box {
+            orientation: vertical;
+            spacing: 0;
+            // Preview of composed signature
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
               margin-top: 12;
+
+              Box edit_signature_preview {
+                orientation: horizontal;
+                spacing: 12;
+                margin-top: 12;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+                valign: center;
+
+                styles [
+                  "card",
+                ]
+              }
+            }
+
+            // Visual signatures list
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+
+              $PpsVisualSignatureChooser edit_signature_chooser {
+                hexpand: true;
+                show-radio-buttons: true;
+                show-details: true;
+              }
+            }
+
+            // Metadata toggles
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 24;
+
+              Adw.SwitchRow toggle_name {
+                title: _("Name");
+                active: true;
+              }
+
+              Adw.SwitchRow toggle_distinguished_name {
+                title: _("Distinguished Name");
+              }
+
+              Adw.SwitchRow toggle_date {
+                title: _("Date");
+                active: true;
+              }
+
+              Adw.EntryRow location_entry {
+                title: _("Location");
+              }
+
+              Adw.EntryRow reason_entry {
+                title: _("Reason");
+              }
+            }
+
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+
+              Adw.SwitchRow toggle_labels {
+                title: _("Labels");
+                active: true;
+              }
+            }
+
+            // Delete button
+            Box {
+              orientation: vertical;
+              margin-top: 24;
               margin-bottom: 12;
               margin-start: 12;
               margin-end: 12;
-              valign: center;
 
-              styles [
-                "card",
-              ]
+              Button delete_visible_signature_button {
+                label: _("Delete");
+                halign: center;
+                clicked => $on_delete_visible_signature_clicked() swapped;
+
+                styles [
+                  "destructive-action",
+                  "pill",
+                ]
+              }
             }
-          }
-
-          // Visual signatures list
-          Adw.PreferencesGroup {
-            margin-start: 12;
-            margin-end: 12;
-            margin-top: 12;
-
-            $PpsVisualSignatureChooser edit_signature_chooser {
-              hexpand: true;
-              show-radio-buttons: true;
-            }
-          }
-
-          // Metadata toggles
-          Adw.PreferencesGroup {
-            margin-start: 12;
-            margin-end: 12;
-            margin-top: 24;
-
-            Adw.SwitchRow toggle_name {
-              title: _("Name");
-              active: true;
-            }
-
-            Adw.SwitchRow toggle_distinguished_name {
-              title: _("Distinguished Name");
-            }
-
-            Adw.SwitchRow toggle_date {
-              title: _("Date");
-              active: true;
-            }
-
-            Adw.EntryRow location_entry {
-              title: _("Location");
-            }
-
-            Adw.EntryRow reason_entry {
-              title: _("Reason");
-            }
-          }
-
-          Adw.PreferencesGroup {
-            margin-start: 12;
-            margin-end: 12;
-            margin-top: 12;
-
-            Adw.SwitchRow toggle_labels {
-              title: _("Labels");
-              active: true;
-            }
-          }
-
-          // Delete button
-          Box {
-            orientation: vertical;
-            margin-top: 24;
-            margin-bottom: 12;
-            margin-start: 12;
-            margin-end: 12;
-
-            Button delete_visible_signature_button {
-              label: _("Delete");
-              halign: center;
-              clicked => $on_delete_visible_signature_clicked() swapped;
-
-              styles [
-                "destructive-action",
-                "pill",
-              ]
-            }
-          }
+          };
         };
       };
     }
