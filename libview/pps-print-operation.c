@@ -1459,13 +1459,6 @@ typedef struct _PpsPrintOperationPrintClass PpsPrintOperationPrintClass;
 
 static GType pps_print_operation_print_get_type (void) G_GNUC_CONST;
 
-typedef enum {
-	PPS_SCALE_NONE,
-	PPS_SCALE_SHRINK_TO_PRINTABLE_AREA,
-	PPS_SCALE_FIT_TO_PRINTABLE_AREA
-} PpsPrintScale;
-
-#define PPS_PRINT_SETTING_PAGE_SCALE "papers-print-setting-page-scale"
 #define PPS_PRINT_SETTING_AUTOROTATE "papers-print-setting-page-autorotate"
 #define PPS_PRINT_SETTING_PAGE_SIZE "papers-print-setting-page-size"
 #define PPS_PRINT_SETTING_DRAW_BORDERS "papers-print-setting-page-draw-borders"
@@ -1480,8 +1473,6 @@ struct _PpsPrintOperationPrint {
 	gchar *job_name;
 
 	/* Page handling tab */
-	GtkWidget *scale_dropdown;
-	PpsPrintScale page_scale;
 	GtkWidget *autorotate_button;
 	gboolean autorotate;
 	GtkWidget *source_button;
@@ -1729,7 +1720,8 @@ pps_print_operation_print_get_scaled_page_size (PpsPrintOperationPrint *print,
                                                 gint page,
                                                 gdouble *width,
                                                 gdouble *height,
-                                                gdouble *manual_scale)
+                                                gdouble *manual_scale,
+                                                GtkPrintAutoScale *auto_scale)
 {
 	GtkPrintSettings *settings;
 
@@ -1737,6 +1729,8 @@ pps_print_operation_print_get_scaled_page_size (PpsPrintOperationPrint *print,
 	                            page, width, height);
 
 	settings = gtk_print_operation_get_print_settings (print->op);
+
+	*auto_scale = gtk_print_settings_get_auto_scale (settings);
 	*manual_scale = gtk_print_settings_get_scale (settings) / 100.0;
 	if (*manual_scale == 1.0)
 		return;
@@ -1757,6 +1751,7 @@ pps_print_operation_print_draw_page (PpsPrintOperationPrint *print,
 	gdouble x_scale, y_scale;
 	gdouble x_offset, y_offset;
 	gdouble top, bottom, left, right;
+	GtkPrintAutoScale auto_scale;
 
 	gtk_print_operation_set_defer_drawing (print->op);
 
@@ -1779,9 +1774,9 @@ pps_print_operation_print_draw_page (PpsPrintOperationPrint *print,
 	cr = gtk_print_context_get_cairo_context (context);
 	cr_width = gtk_print_context_get_width (context);
 	cr_height = gtk_print_context_get_height (context);
-	pps_print_operation_print_get_scaled_page_size (print, page, &width, &height, &manual_scale);
+	pps_print_operation_print_get_scaled_page_size (print, page, &width, &height, &manual_scale, &auto_scale);
 
-	if (print->page_scale == PPS_SCALE_NONE) {
+	if (auto_scale == GTK_AUTO_SCALE_NONE) {
 		/* Center document page on the printed page */
 		if (print->autorotate) {
 			x_offset = (cr_width - width) / (2 * manual_scale);
@@ -1796,7 +1791,7 @@ pps_print_operation_print_draw_page (PpsPrintOperationPrint *print,
 		scale = MIN (x_scale, y_scale);
 
 		/* Ignore scale > 1 when shrinking to printable area */
-		if (scale > 1.0 && print->page_scale == PPS_SCALE_SHRINK_TO_PRINTABLE_AREA)
+		if (scale > 1.0 && auto_scale == GTK_AUTO_SCALE_SHRINK)
 			scale = 1.0;
 
 		if (print->autorotate) {
@@ -1824,7 +1819,7 @@ pps_print_operation_print_draw_page (PpsPrintOperationPrint *print,
 			cairo_translate (cr, left, top);
 		}
 
-		if (print->page_scale == PPS_SCALE_FIT_TO_PRINTABLE_AREA || scale < 1.0) {
+		if (auto_scale == GTK_AUTO_SCALE_FIT || scale < 1.0) {
 			cairo_scale (cr, scale, scale);
 		}
 	}
@@ -1849,13 +1844,11 @@ pps_print_operation_print_create_custom_widget (PpsPrintOperationPrint *print,
 	GtkPrintSettings *settings;
 	GtkWidget *label;
 	GtkWidget *grid;
-	PpsPrintScale page_scale;
 	gboolean autorotate;
 	gboolean use_source_size;
 	gboolean draw_borders;
 
 	settings = gtk_print_operation_get_print_settings (print->op);
-	page_scale = gtk_print_settings_get_int_with_default (settings, PPS_PRINT_SETTING_PAGE_SCALE, 1);
 	autorotate = gtk_print_settings_has_key (settings, PPS_PRINT_SETTING_AUTOROTATE) ? gtk_print_settings_get_bool (settings, PPS_PRINT_SETTING_AUTOROTATE) : TRUE;
 	use_source_size = gtk_print_settings_get_bool (settings, PPS_PRINT_SETTING_PAGE_SIZE);
 	draw_borders = gtk_print_settings_has_key (settings, PPS_PRINT_SETTING_DRAW_BORDERS) ? gtk_print_settings_get_bool (settings, PPS_PRINT_SETTING_DRAW_BORDERS) : FALSE;
@@ -1872,28 +1865,6 @@ pps_print_operation_print_create_custom_widget (PpsPrintOperationPrint *print,
 	gtk_widget_set_halign (GTK_WIDGET (label), GTK_ALIGN_START);
 
 	gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
-
-	/* translators: Value for 'Page Scaling:' to not scale the document pages on printing */
-	print->scale_dropdown = gtk_drop_down_new_from_strings ((const char *[]) {
-	    _ ("None"),
-	    _ ("Shrink to Printable Area"),
-	    _ ("Fit to Printable Area"),
-	    NULL,
-	});
-
-	gtk_drop_down_set_selected (GTK_DROP_DOWN (print->scale_dropdown), page_scale);
-
-	gtk_widget_set_tooltip_text (print->scale_dropdown,
-	                             _ ("Scale document pages to fit the selected printer page. Select from one of the following:\n"
-	                                "\n"
-	                                "• “None”: No page scaling is performed.\n"
-	                                "\n"
-	                                "• “Shrink to Printable Area”: Document pages larger than the printable area"
-	                                " are reduced to fit the printable area of the printer page.\n"
-	                                "\n"
-	                                "• “Fit to Printable Area”: Document pages are enlarged or reduced as"
-	                                " required to fit the printable area of the printer page.\n"));
-	gtk_grid_attach (GTK_GRID (grid), print->scale_dropdown, 1, 0, 1, 1);
 
 	print->autorotate_button = gtk_check_button_new_with_label (_ ("Auto Rotate and Center"));
 	gtk_check_button_set_active (GTK_CHECK_BUTTON (print->autorotate_button), autorotate);
@@ -1923,12 +1894,10 @@ pps_print_operation_print_custom_widget_apply (PpsPrintOperationPrint *print,
 {
 	GtkPrintSettings *settings;
 
-	print->page_scale = gtk_drop_down_get_selected (GTK_DROP_DOWN (print->scale_dropdown));
 	print->autorotate = gtk_check_button_get_active (GTK_CHECK_BUTTON (print->autorotate_button));
 	print->use_source_size = gtk_check_button_get_active (GTK_CHECK_BUTTON (print->source_button));
 	print->draw_borders = gtk_check_button_get_active (GTK_CHECK_BUTTON (print->borders_button));
 	settings = gtk_print_operation_get_print_settings (print->op);
-	gtk_print_settings_set_int (settings, PPS_PRINT_SETTING_PAGE_SCALE, print->page_scale);
 	gtk_print_settings_set_bool (settings, PPS_PRINT_SETTING_AUTOROTATE, print->autorotate);
 	gtk_print_settings_set_bool (settings, PPS_PRINT_SETTING_PAGE_SIZE, print->use_source_size);
 	gtk_print_settings_set_bool (settings, PPS_PRINT_SETTING_PAGE_SIZE, print->draw_borders);
@@ -2004,6 +1973,7 @@ pps_print_operation_print_init (PpsPrintOperationPrint *print)
 	gtk_print_operation_set_use_full_page (print->op, TRUE);
 	gtk_print_operation_set_unit (print->op, GTK_UNIT_POINTS);
 	gtk_print_operation_set_custom_tab_label (print->op, _ ("Page Handling"));
+	gtk_print_operation_set_support_auto_scale (print->op, TRUE);
 
 	application = g_application_get_default ();
 	if (application)
