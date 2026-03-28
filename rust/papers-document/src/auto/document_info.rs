@@ -4,15 +4,18 @@
 // DO NOT EDIT
 
 use crate::{DocumentContainsJS, DocumentLicense, DocumentMode, DocumentPermissions, ffi};
-use glib::translate::*;
+use glib::{
+    prelude::*,
+    signal::{SignalHandlerId, connect_raw},
+    translate::*,
+};
+use std::boxed::Box as Box_;
 
 glib::wrapper! {
-    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct DocumentInfo(Boxed<ffi::PpsDocumentInfo>);
+    #[doc(alias = "PpsDocumentInfo")]
+    pub struct DocumentInfo(Object<ffi::PpsDocumentInfo, ffi::PpsDocumentInfoClass>);
 
     match fn {
-        copy => |ptr| ffi::pps_document_info_copy(ptr),
-        free => |ptr| ffi::pps_document_info_free(ptr),
         type_ => || ffi::pps_document_info_get_type(),
     }
 }
@@ -100,6 +103,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_get_modified_datetime")]
     #[doc(alias = "get_modified_datetime")]
+    #[doc(alias = "modified-datetime")]
     pub fn modified_datetime(&self) -> Option<glib::DateTime> {
         unsafe {
             from_glib_none(ffi::pps_document_info_get_modified_datetime(
@@ -225,16 +229,161 @@ impl DocumentInfo {
         }
     }
 
+    #[doc(alias = "pps_document_info_set_author")]
+    #[doc(alias = "author")]
+    pub fn set_author(&self, author: &str) {
+        unsafe {
+            ffi::pps_document_info_set_author(self.to_glib_none().0, author.to_glib_none().0);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_contains_js")]
+    pub fn set_contains_js(&self, contains_js: DocumentContainsJS) {
+        unsafe {
+            ffi::pps_document_info_set_contains_js(self.to_glib_none().0, contains_js.into_glib());
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_created_datetime")]
+    pub fn set_created_datetime(&self, datetime: Option<&glib::DateTime>) {
+        unsafe {
+            ffi::pps_document_info_set_created_datetime(
+                self.to_glib_none().0,
+                datetime.to_glib_none().0,
+            );
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_creator")]
+    #[doc(alias = "creator")]
+    pub fn set_creator(&self, creator: &str) {
+        unsafe {
+            ffi::pps_document_info_set_creator(self.to_glib_none().0, creator.to_glib_none().0);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_format")]
+    pub fn set_format(&self, format: &str) {
+        unsafe {
+            ffi::pps_document_info_set_format(self.to_glib_none().0, format.to_glib_none().0);
+        }
+    }
+
     #[doc(alias = "pps_document_info_set_from_xmp")]
-    pub fn set_from_xmp(&mut self, xmp: &str, size: isize) -> bool {
+    pub fn set_from_xmp(&self, xmp: &str, size: isize) -> bool {
         unsafe {
             from_glib(ffi::pps_document_info_set_from_xmp(
-                self.to_glib_none_mut().0,
+                self.to_glib_none().0,
                 xmp.to_glib_none().0,
                 size,
             ))
         }
     }
+
+    #[doc(alias = "pps_document_info_set_keywords")]
+    #[doc(alias = "keywords")]
+    pub fn set_keywords(&self, keywords: &str) {
+        unsafe {
+            ffi::pps_document_info_set_keywords(self.to_glib_none().0, keywords.to_glib_none().0);
+        }
+    }
+
+    //#[doc(alias = "pps_document_info_set_layout")]
+    //pub fn set_layout(&self, layout: /*Ignored*/DocumentLayout) {
+    //    unsafe { TODO: call ffi:pps_document_info_set_layout() }
+    //}
+
+    #[doc(alias = "pps_document_info_set_linearized")]
+    pub fn set_linearized(&self, linearized: &str) {
+        unsafe {
+            ffi::pps_document_info_set_linearized(
+                self.to_glib_none().0,
+                linearized.to_glib_none().0,
+            );
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_modified_datetime")]
+    #[doc(alias = "modified-datetime")]
+    pub fn set_modified_datetime(&self, datetime: Option<&glib::DateTime>) {
+        unsafe {
+            ffi::pps_document_info_set_modified_datetime(
+                self.to_glib_none().0,
+                datetime.to_glib_none().0,
+            );
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_n_pages")]
+    pub fn set_n_pages(&self, n_pages: u32) {
+        unsafe {
+            ffi::pps_document_info_set_n_pages(self.to_glib_none().0, n_pages);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_paper_height")]
+    pub fn set_paper_height(&self, paper_height: f64) {
+        unsafe {
+            ffi::pps_document_info_set_paper_height(self.to_glib_none().0, paper_height);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_paper_width")]
+    pub fn set_paper_width(&self, paper_width: f64) {
+        unsafe {
+            ffi::pps_document_info_set_paper_width(self.to_glib_none().0, paper_width);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_permissions")]
+    pub fn set_permissions(&self, permissions: DocumentPermissions) {
+        unsafe {
+            ffi::pps_document_info_set_permissions(self.to_glib_none().0, permissions.into_glib());
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_producer")]
+    #[doc(alias = "producer")]
+    pub fn set_producer(&self, producer: &str) {
+        unsafe {
+            ffi::pps_document_info_set_producer(self.to_glib_none().0, producer.to_glib_none().0);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_security")]
+    pub fn set_security(&self, security: &str) {
+        unsafe {
+            ffi::pps_document_info_set_security(self.to_glib_none().0, security.to_glib_none().0);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_start_mode")]
+    pub fn set_start_mode(&self, mode: DocumentMode) {
+        unsafe {
+            ffi::pps_document_info_set_start_mode(self.to_glib_none().0, mode.into_glib());
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_subject")]
+    #[doc(alias = "subject")]
+    pub fn set_subject(&self, subject: &str) {
+        unsafe {
+            ffi::pps_document_info_set_subject(self.to_glib_none().0, subject.to_glib_none().0);
+        }
+    }
+
+    #[doc(alias = "pps_document_info_set_title")]
+    #[doc(alias = "title")]
+    pub fn set_title(&self, title: &str) {
+        unsafe {
+            ffi::pps_document_info_set_title(self.to_glib_none().0, title.to_glib_none().0);
+        }
+    }
+
+    //#[doc(alias = "pps_document_info_set_ui_hints")]
+    //pub fn set_ui_hints(&self, hints: /*Ignored*/DocumentUIHints) {
+    //    unsafe { TODO: call ffi:pps_document_info_set_ui_hints() }
+    //}
 
     #[doc(alias = "pps_document_info_start_mode")]
     pub fn start_mode(&self) -> Option<DocumentMode> {
@@ -269,20 +418,27 @@ impl DocumentInfo {
     }
 
     #[doc(alias = "pps_document_info_take_created_datetime")]
-    pub fn take_created_datetime(&mut self, datetime: &glib::DateTime) {
+    pub fn take_created_datetime(&self, datetime: &glib::DateTime) {
         unsafe {
             ffi::pps_document_info_take_created_datetime(
-                self.to_glib_none_mut().0,
+                self.to_glib_none().0,
                 datetime.to_glib_none().0,
             );
         }
     }
 
+    #[doc(alias = "pps_document_info_take_license")]
+    pub fn take_license(&self, license: DocumentLicense) {
+        unsafe {
+            ffi::pps_document_info_take_license(self.to_glib_none().0, license.into_glib_ptr());
+        }
+    }
+
     #[doc(alias = "pps_document_info_take_modified_datetime")]
-    pub fn take_modified_datetime(&mut self, datetime: &glib::DateTime) {
+    pub fn take_modified_datetime(&self, datetime: &glib::DateTime) {
         unsafe {
             ffi::pps_document_info_take_modified_datetime(
-                self.to_glib_none_mut().0,
+                self.to_glib_none().0,
                 datetime.to_glib_none().0,
             );
         }
@@ -301,6 +457,222 @@ impl DocumentInfo {
             } else {
                 None
             }
+        }
+    }
+
+    #[doc(alias = "creation-datetime")]
+    pub fn creation_datetime(&self) -> Option<glib::DateTime> {
+        ObjectExt::property(self, "creation-datetime")
+    }
+
+    #[doc(alias = "creation-datetime")]
+    pub fn set_creation_datetime(&self, creation_datetime: Option<&glib::DateTime>) {
+        ObjectExt::set_property(self, "creation-datetime", creation_datetime)
+    }
+
+    #[doc(alias = "author")]
+    pub fn connect_author_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_author_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::author".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_author_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "creation-datetime")]
+    pub fn connect_creation_datetime_notify<F: Fn(&Self) + 'static>(
+        &self,
+        f: F,
+    ) -> SignalHandlerId {
+        unsafe extern "C" fn notify_creation_datetime_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::creation-datetime".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_creation_datetime_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "creator")]
+    pub fn connect_creator_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_creator_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::creator".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_creator_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "keywords")]
+    pub fn connect_keywords_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_keywords_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::keywords".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_keywords_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "modified-datetime")]
+    pub fn connect_modified_datetime_notify<F: Fn(&Self) + 'static>(
+        &self,
+        f: F,
+    ) -> SignalHandlerId {
+        unsafe extern "C" fn notify_modified_datetime_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::modified-datetime".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_modified_datetime_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "producer")]
+    pub fn connect_producer_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_producer_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::producer".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_producer_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "subject")]
+    pub fn connect_subject_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_subject_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::subject".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_subject_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
+        }
+    }
+
+    #[doc(alias = "title")]
+    pub fn connect_title_notify<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {
+        unsafe extern "C" fn notify_title_trampoline<F: Fn(&DocumentInfo) + 'static>(
+            this: *mut ffi::PpsDocumentInfo,
+            _param_spec: glib::ffi::gpointer,
+            f: glib::ffi::gpointer,
+        ) {
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(&from_glib_borrow(this))
+            }
+        }
+        unsafe {
+            let f: Box_<F> = Box_::new(f);
+            connect_raw(
+                self.as_ptr() as *mut _,
+                c"notify::title".as_ptr(),
+                Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
+                    notify_title_trampoline::<F> as *const (),
+                )),
+                Box_::into_raw(f),
+            )
         }
     }
 }

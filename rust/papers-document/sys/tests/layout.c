@@ -41,8 +41,7 @@ int main() {
     printf("%s;%zu;%zu\n", "PpsDocumentFontsInterface", sizeof(PpsDocumentFontsInterface), alignof(PpsDocumentFontsInterface));
     printf("%s;%zu;%zu\n", "PpsDocumentFormsInterface", sizeof(PpsDocumentFormsInterface), alignof(PpsDocumentFormsInterface));
     printf("%s;%zu;%zu\n", "PpsDocumentImagesInterface", sizeof(PpsDocumentImagesInterface), alignof(PpsDocumentImagesInterface));
-    printf("%s;%zu;%zu\n", "PpsDocumentInfo", sizeof(PpsDocumentInfo), alignof(PpsDocumentInfo));
-    printf("%s;%zu;%zu\n", "PpsDocumentInfoFields", sizeof(PpsDocumentInfoFields), alignof(PpsDocumentInfoFields));
+    printf("%s;%zu;%zu\n", "PpsDocumentInfoClass", sizeof(PpsDocumentInfoClass), alignof(PpsDocumentInfoClass));
     printf("%s;%zu;%zu\n", "PpsDocumentLayersInterface", sizeof(PpsDocumentLayersInterface), alignof(PpsDocumentLayersInterface));
     printf("%s;%zu;%zu\n", "PpsDocumentLayout", sizeof(PpsDocumentLayout), alignof(PpsDocumentLayout));
     printf("%s;%zu;%zu\n", "PpsDocumentLicense", sizeof(PpsDocumentLicense), alignof(PpsDocumentLicense));

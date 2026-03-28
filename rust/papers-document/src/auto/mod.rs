@@ -51,6 +51,9 @@ pub use self::document_forms::DocumentForms;
 mod document_images;
 pub use self::document_images::DocumentImages;
 
+mod document_info;
+pub use self::document_info::DocumentInfo;
+
 mod document_layers;
 pub use self::document_layers::DocumentLayers;
 
@@ -108,9 +111,6 @@ pub use self::transition_effect::TransitionEffect;
 mod document_backend_info;
 pub use self::document_backend_info::DocumentBackendInfo;
 
-mod document_info;
-pub use self::document_info::DocumentInfo;
-
 mod document_license;
 pub use self::document_license::DocumentLicense;
 
@@ -164,7 +164,6 @@ pub use self::enums::TransitionEffectDirection;
 pub use self::enums::TransitionEffectType;
 
 mod flags;
-pub use self::flags::DocumentInfoFields;
 pub use self::flags::DocumentLoadFlags;
 pub use self::flags::DocumentPermissions;
 pub use self::flags::FindOptions;
