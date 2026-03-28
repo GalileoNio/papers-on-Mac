@@ -121,6 +121,11 @@ mod imp {
                         .bind($source_prop, &row, "subtitle")
                         .sync_create()
                         .build();
+                    binding_group
+                        .bind($source_prop, &row, "visible")
+                        .sync_create()
+                        .transform_to(|_, a: Option<&str>| Some(a != None))
+                        .build();
                     $group.add(&row);
                 };
             }
