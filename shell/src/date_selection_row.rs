@@ -39,10 +39,10 @@ mod imp {
             match date.as_ref() {
                 Some(date) => {
                     // Avoid infinite recursion when updating the Calendar's date
-                    if let Some(current_date) = self.date.borrow().as_ref() {
-                        if current_date == date {
-                            return;
-                        }
+                    if let Some(current_date) = self.date.borrow().as_ref()
+                        && current_date == date
+                    {
+                        return;
                     }
                     self.obj().set_subtitle(&date.format("%x").unwrap());
                     self.calendar.select_day(date);

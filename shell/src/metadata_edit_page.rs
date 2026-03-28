@@ -104,8 +104,8 @@ impl Default for PpsMetadataEditPage {
     }
 }
 
-fn none_if_empty<'a>(s: &'a str) -> Option<&'a str> {
-    if s == "" { None } else { Some(s) }
+fn none_if_empty(s: &str) -> Option<&str> {
+    if s.is_empty() { None } else { Some(s) }
 }
 
 #[gtk::template_callbacks]
