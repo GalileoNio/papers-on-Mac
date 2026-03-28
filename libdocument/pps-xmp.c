@@ -231,7 +231,7 @@ pps_xmp_get_license (XmpPtr xmp)
  * @size: size of @metadata in bytes
  * @info: target to update
  *
- * Parse XMP based document metadata into [struct@DocumentInfo]
+ * Parse XMP based document metadata into [class@DocumentInfo]
  *
  * Returns: %TRUE iff @metadata could be successfully parsed
  */
