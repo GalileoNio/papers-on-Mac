@@ -104,6 +104,10 @@ impl Default for PpsMetadataEditPage {
     }
 }
 
+fn none_if_empty<'a>(s: &'a str) -> Option<&'a str> {
+    if s == "" { None } else { Some(s) }
+}
+
 #[gtk::template_callbacks]
 impl PpsMetadataEditPage {
     pub fn new() -> Self {
@@ -132,11 +136,11 @@ impl PpsMetadataEditPage {
         };
         let _guard = info.freeze_notify();
 
-        info.set_title(&self.imp().title_row.text());
-        info.set_author(&self.imp().author_row.text());
-        info.set_producer(&self.imp().producer_row.text());
-        info.set_creator(&self.imp().creator_row.text());
-        info.set_subject(&self.imp().subject_row.text());
+        info.set_title(none_if_empty(&self.imp().title_row.text()));
+        info.set_author(none_if_empty(&self.imp().author_row.text()));
+        info.set_producer(none_if_empty(&self.imp().producer_row.text()));
+        info.set_creator(none_if_empty(&self.imp().creator_row.text()));
+        info.set_subject(none_if_empty(&self.imp().subject_row.text()));
 
         info.set_created_datetime(self.imp().creation_row.date().as_ref());
         info.set_modified_datetime(self.imp().modification_row.date().as_ref());

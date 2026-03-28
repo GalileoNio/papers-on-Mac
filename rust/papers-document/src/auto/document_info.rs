@@ -231,7 +231,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_author")]
     #[doc(alias = "author")]
-    pub fn set_author(&self, author: &str) {
+    pub fn set_author(&self, author: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_author(self.to_glib_none().0, author.to_glib_none().0);
         }
@@ -256,7 +256,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_creator")]
     #[doc(alias = "creator")]
-    pub fn set_creator(&self, creator: &str) {
+    pub fn set_creator(&self, creator: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_creator(self.to_glib_none().0, creator.to_glib_none().0);
         }
@@ -282,7 +282,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_keywords")]
     #[doc(alias = "keywords")]
-    pub fn set_keywords(&self, keywords: &str) {
+    pub fn set_keywords(&self, keywords: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_keywords(self.to_glib_none().0, keywords.to_glib_none().0);
         }
@@ -344,7 +344,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_producer")]
     #[doc(alias = "producer")]
-    pub fn set_producer(&self, producer: &str) {
+    pub fn set_producer(&self, producer: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_producer(self.to_glib_none().0, producer.to_glib_none().0);
         }
@@ -366,7 +366,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_subject")]
     #[doc(alias = "subject")]
-    pub fn set_subject(&self, subject: &str) {
+    pub fn set_subject(&self, subject: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_subject(self.to_glib_none().0, subject.to_glib_none().0);
         }
@@ -374,7 +374,7 @@ impl DocumentInfo {
 
     #[doc(alias = "pps_document_info_set_title")]
     #[doc(alias = "title")]
-    pub fn set_title(&self, title: &str) {
+    pub fn set_title(&self, title: Option<&str>) {
         unsafe {
             ffi::pps_document_info_set_title(self.to_glib_none().0, title.to_glib_none().0);
         }

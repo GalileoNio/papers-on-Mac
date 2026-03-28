@@ -161,21 +161,21 @@ pps_document_info_dispose (GObject *object)
 {
 	PpsDocumentInfo *info = PPS_DOCUMENT_INFO (object);
 
-	g_free (info->title);
-	g_free (info->format);
-	g_free (info->author);
-	g_free (info->subject);
-	g_free (info->keywords);
-	g_free (info->creator);
-	g_free (info->producer);
-	g_free (info->linearized);
-	g_free (info->security);
-	pps_document_license_free (info->license);
+	g_clear_pointer (&info->title, g_free);
+	g_clear_pointer (&info->format, g_free);
+	g_clear_pointer (&info->author, g_free);
+	g_clear_pointer (&info->subject, g_free);
+	g_clear_pointer (&info->keywords, g_free);
+	g_clear_pointer (&info->creator, g_free);
+	g_clear_pointer (&info->producer, g_free);
+	g_clear_pointer (&info->linearized, g_free);
+	g_clear_pointer (&info->security, g_free);
+	g_clear_pointer (&info->license, pps_document_license_free);
 
 	g_clear_pointer (&info->creation_datetime, g_date_time_unref);
 	g_clear_pointer (&info->modified_datetime, g_date_time_unref);
 
-	g_free (info);
+	G_OBJECT_CLASS (pps_document_info_parent_class)->dispose (object);
 }
 
 static void
@@ -792,7 +792,7 @@ pps_document_license_get_web_statement (PpsDocumentLicense *license)
 
 /**
  * pps_document_info_set_title
- * @title: (transfer none) (not nullable): The new title for the document
+ * @title: (transfer none) (nullable): The new title for the document
  */
 void
 pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title)
@@ -822,7 +822,7 @@ pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author)
 
 /**
  * pps_document_info_set_subject
- * @subject: (transfer none): The new subject for the document
+ * @subject: (transfer none) (nullable): The new subject for the document
  */
 void
 pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject)
