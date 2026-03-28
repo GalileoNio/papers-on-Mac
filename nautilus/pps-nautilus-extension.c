@@ -79,7 +79,7 @@ build_properties (PpsDocument *document)
 	FIELD_SET_PROPERTY (FORMAT, format);
 
 	if (pps_document_info_pages (info, &n_pages)) {
-		g_autofree char *text = g_strdup_printf ("%d", info->n_pages);
+		g_autofree char *text = g_strdup_printf ("%d", n_pages);
 		SET_PROPERTY (N_PAGES, text);
 	}
 	FIELD_SET_PROPERTY (LINEARIZED, linearized);
