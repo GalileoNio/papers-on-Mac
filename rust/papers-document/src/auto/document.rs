@@ -3,10 +3,10 @@
 // from ../pps-girs
 // DO NOT EDIT
 
-use crate::{ffi, DocumentInfo, Page, RenderContext};
+use crate::{DocumentBackendInfo, DocumentInfo, Page, RenderContext, ffi};
 use glib::{
     prelude::*,
-    signal::{connect_raw, SignalHandlerId},
+    signal::{SignalHandlerId, connect_raw},
     translate::*,
 };
 use std::boxed::Box as Box_;
@@ -147,11 +147,16 @@ pub trait DocumentExt: IsA<Document> + 'static {
         }
     }
 
-    //#[doc(alias = "pps_document_get_backend_info")]
-    //#[doc(alias = "get_backend_info")]
-    //fn is_backend_info(&self, info: /*Ignored*/&mut DocumentBackendInfo) -> bool {
-    //    unsafe { TODO: call ffi:pps_document_get_backend_info() }
-    //}
+    #[doc(alias = "pps_document_get_backend_info")]
+    #[doc(alias = "get_backend_info")]
+    fn is_backend_info(&self, info: &mut DocumentBackendInfo) -> bool {
+        unsafe {
+            from_glib(ffi::pps_document_get_backend_info(
+                self.as_ref().to_glib_none().0,
+                info.to_glib_none_mut().0,
+            ))
+        }
+    }
 
     #[doc(alias = "pps_document_get_info")]
     #[doc(alias = "get_info")]
@@ -400,14 +405,16 @@ pub trait DocumentExt: IsA<Document> + 'static {
             _param_spec: glib::ffi::gpointer,
             f: glib::ffi::gpointer,
         ) {
-            let f: &F = &*(f as *const F);
-            f(Document::from_glib_borrow(this).unsafe_cast_ref())
+            unsafe {
+                let f: &F = &*(f as *const F);
+                f(Document::from_glib_borrow(this).unsafe_cast_ref())
+            }
         }
         unsafe {
             let f: Box_<F> = Box_::new(f);
             connect_raw(
                 self.as_ptr() as *mut _,
-                c"notify::modified".as_ptr() as *const _,
+                c"notify::modified".as_ptr(),
                 Some(std::mem::transmute::<*const (), unsafe extern "C" fn()>(
                     notify_modified_trampoline::<Self, F> as *const (),
                 )),

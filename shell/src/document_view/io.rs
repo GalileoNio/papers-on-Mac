@@ -1,3 +1,5 @@
+use crate::window::WindowRunMode;
+
 use papers_document::{DocumentSignatures, SignatureStatus};
 use papers_view::{JobPriority, JobSignatures};
 
@@ -47,10 +49,9 @@ impl imp::PpsDocumentView {
             .sidebar_stack
             .visible_child()
             .is_some_and(|child| child == *self.find_sidebar)
+            && let Some(search_context) = self.search_context.borrow().clone()
         {
-            if let Some(search_context) = self.search_context.borrow().clone() {
-                search_context.restart();
-            }
+            search_context.restart();
         }
     }
 
@@ -59,6 +60,7 @@ impl imp::PpsDocumentView {
         document: &Document,
         metadata: Option<&papers_view::Metadata>,
         dest: Option<&LinkDest>,
+        mode: WindowRunMode,
     ) {
         if self.model.document().is_some_and(|d| d == *document) {
             return;
@@ -72,6 +74,7 @@ impl imp::PpsDocumentView {
 
         self.setup_model_from_metadata();
         self.set_document(Some(document));
+        self.ensure_focus_if_needed(mode);
 
         self.setup_document();
         self.setup_view_from_metadata();
@@ -310,8 +313,6 @@ impl imp::PpsDocumentView {
             ));
         }
 
-        self.view.grab_focus();
-
         self.update_title();
     }
 
@@ -325,55 +326,6 @@ impl imp::PpsDocumentView {
         self.edit_name.replace(edit_name.to_owned());
 
         self.update_title();
-    }
-
-    pub(super) fn save_file<F>(&self, dest: &gio::File, f: F) -> Result<(), glib::Error>
-    where
-        F: FnOnce(&gio::File) -> Result<(), glib::Error>,
-    {
-        if dest.is_native() {
-            f(dest)?;
-        } else {
-            let temp = papers_document::mkstemp_file("savefile.XXXXXX")?;
-
-            f(&temp)?;
-            self.save_remote(&temp, dest);
-        }
-
-        Ok(())
-    }
-
-    fn save_remote(&self, src: &gio::File, dest: &gio::File) {
-        self.reset_progress_cancellable();
-
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = obj)]
-            self,
-            #[strong]
-            src,
-            #[strong]
-            dest,
-            async move {
-                let (result, _) = src.copy_future(
-                    &dest,
-                    gio::FileCopyFlags::OVERWRITE,
-                    glib::Priority::DEFAULT,
-                );
-
-                if let Err(e) = result.await {
-                    if !e.matches(gio::IOErrorEnum::Cancelled) {
-                        obj.error_message(
-                            Some(&e),
-                            &gettext_f(
-                                "The file could not be saved as “{}”.",
-                                [dest.basename().unwrap_or_default().display().to_string()],
-                            ),
-                        );
-                    }
-                }
-                papers_document::tmp_file_unlink(&src);
-            }
-        ));
     }
 
     // save as
@@ -442,10 +394,11 @@ impl imp::PpsDocumentView {
                                         obj.close_after_save.set(false);
                                         obj.error_message(
                                             Some(&e),
-                                            &gettext_f(
-                                                "The file could not be saved as “{}”.",
-                                                [job.uri().unwrap_or_default()],
-                                            ),
+                                            &formatx!(
+                                                gettext("The file could not be saved as “{}”."),
+                                                job.uri().unwrap_or_default(),
+                                            )
+                                            .expect("Wrong format in translated string"),
                                         );
                                     }
                                     Ok(_) => {
@@ -503,10 +456,14 @@ impl imp::PpsDocumentView {
             .format_iso8601()
             .unwrap();
 
-        signature.set_signature(&gettext_f(
-            "Digitally signed by {}\nDate: {}",
-            [subject_common_name.as_str(), time.as_str()],
-        ));
+        signature.set_signature(
+            &formatx!(
+                gettext("Digitally signed by {}\nDate: {}"),
+                &subject_common_name,
+                time,
+            )
+            .expect("Wrong format in translated string"),
+        );
         signature.set_signature_left(&subject_common_name);
 
         self.signature.replace(Some(signature));
@@ -536,7 +493,9 @@ impl imp::PpsDocumentView {
                 .css_classes(["content"])
                 .build();
 
-            let mut check_button_group = None;
+            // Create dummy button to group with
+            let check_button_group = Some(gtk::CheckButton::new());
+            let mut first_cert = true;
 
             for cert in certs {
                 let row = adw::ActionRow::builder()
@@ -552,9 +511,14 @@ impl imp::PpsDocumentView {
                 row.set_activatable_widget(Some(&check_button));
 
                 check_button.connect_toggled(glib::clone!(
+                    /* Keep a strong reference to check_button_group to avoid it being freed */
+                    #[strong(rename_to = group)]
+                    check_button_group,
                     #[weak(rename_to = obj)]
                     self,
                     move |button| {
+                        /* make sure the strong reference to group is not disposed */
+                        let _ = group.as_ref().unwrap();
                         if button.is_active() {
                             let row = button
                                 .ancestor(adw::ActionRow::static_type())
@@ -575,12 +539,12 @@ impl imp::PpsDocumentView {
 
                 check_button.set_group(check_button_group.as_ref());
 
-                if check_button_group.is_none() {
+                if first_cert {
                     check_button.set_active(true);
-                    check_button_group = Some(check_button);
                 }
 
                 list_box.insert(&row, -1);
+                first_cert = false;
             }
 
             list_box.select_row(list_box.row_at_index(0).as_ref());
@@ -696,7 +660,8 @@ impl imp::PpsDocumentView {
 
         let password: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
-        let body = gettext_f("Please enter password for {}", [name]);
+        let body = formatx!(gettext("Please enter password for {}"), name)
+            .expect("Wrong format in translated string");
 
         let entry = gtk::Entry::builder()
             .activates_default(true)
@@ -745,8 +710,14 @@ impl imp::PpsDocumentView {
         entry.grab_focus();
         lp.run();
 
-        let password = password.lock().unwrap().take();
+        password.lock().unwrap().take()
+    }
 
-        password
+    fn ensure_focus_if_needed(&self, mode: WindowRunMode) {
+        // Don't grab focus if we're opening in presentation mode,
+        // that uses a different view.
+        if mode != WindowRunMode::Presentation {
+            self.view.grab_focus();
+        }
     }
 }

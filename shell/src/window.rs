@@ -3,11 +3,11 @@ use crate::deps::*;
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use glib::closure_local;
 use glib::UserDirectory;
+use glib::closure_local;
 use gtk::TextDirection;
 
-use futures::{future::LocalBoxFuture, FutureExt};
+use futures::{FutureExt, future::LocalBoxFuture};
 use papers_document::{DocumentAnnotations, DocumentMode, LinkAction, LinkActionType, LinkDest};
 use papers_view::JobLoad;
 use papers_view::JobPriority;
@@ -217,7 +217,8 @@ mod imp {
             let document = self.document_view.model().document().unwrap();
 
             imp.document_view.set_filenames(display_name, edit_name);
-            imp.document_view.open_document(&document, metadata, dest);
+            imp.document_view
+                .open_document(&document, metadata, dest, WindowRunMode::Normal);
             imp.set_mode(WindowRunMode::Normal);
 
             win.set_default_size(self.obj().width(), self.obj().height());
@@ -237,8 +238,12 @@ mod imp {
                 .unwrap_or_default();
 
             match (forms_modified, annots_modified) {
-                (true, true) => Some(gettext("Document contains new or modified annotations and form fields that have been filled out.")),
-                (true, false) => Some(gettext("Document contains form fields that have been filled out.")),
+                (true, true) => Some(gettext(
+                    "Document contains new or modified annotations and form fields that have been filled out.",
+                )),
+                (true, false) => Some(gettext(
+                    "Document contains form fields that have been filled out.",
+                )),
                 (false, true) => Some(gettext("Document contains new or modified annotations.")),
                 (false, false) => None,
             }
@@ -289,10 +294,10 @@ mod imp {
                 return;
             };
 
-            if let Some(state) = self.obj().action_state("fullscreen") {
-                if state.get::<bool>().unwrap_or_default() {
-                    self.obj().change_action_state("fullscreen", &false.into());
-                }
+            if let Some(state) = self.obj().action_state("fullscreen")
+                && state.get::<bool>().unwrap_or_default()
+            {
+                self.obj().change_action_state("fullscreen", &false.into());
             }
 
             self.obj()
@@ -743,15 +748,14 @@ mod imp {
                     glib::Priority::DEFAULT,
                 )
                 .await
+                && let Some(time) = info.modification_date_time()
             {
-                if let Some(time) = info.modification_date_time() {
-                    let mtime = time.to_unix();
+                let mtime = time.to_unix();
 
-                    if self.uri_mtime.get() != mtime {
-                        // Remote file has changed
-                        self.uri_mtime.set(mtime);
-                        self.copy_and_reload_local(&remote).await;
-                    }
+                if self.uri_mtime.get() != mtime {
+                    // Remote file has changed
+                    self.uri_mtime.set(mtime);
+                    self.copy_and_reload_local(&remote).await;
                 }
             }
 
@@ -808,7 +812,11 @@ mod imp {
                             glib::clone!(
                                 #[weak(rename_to = obj)]
                                 obj,
-                                move || obj.document_view.focus_view()
+                                move || {
+                                    if obj.mode.get() != WindowRunMode::Presentation {
+                                        obj.document_view.focus_view()
+                                    }
+                                }
                             ),
                         );
                     }
@@ -878,12 +886,11 @@ mod imp {
 
                             // Handle PDF page mode feature
                             let mut pending_mode = WindowRunMode::Normal;
-                            if let Some(info) = document.info() {
-                                if let Some(page_mode) = info.start_mode() {
-                                    if page_mode == DocumentMode::FullScreen {
-                                        pending_mode = WindowRunMode::Presentation;
-                                    }
-                                }
+                            if let Some(info) = document.info()
+                                && let Some(page_mode) = info.start_mode()
+                                && page_mode == DocumentMode::FullScreen
+                            {
+                                pending_mode = WindowRunMode::Presentation;
                             }
 
                             if let Some(m) = mode {
@@ -894,6 +901,7 @@ mod imp {
                                 &document,
                                 obj.metadata.borrow().clone().as_ref(),
                                 dest.as_ref(),
+                                pending_mode,
                             );
 
                             obj.document_view
@@ -1299,6 +1307,10 @@ impl PpsWindow {
         mode: Option<WindowRunMode>,
     ) {
         self.imp().open(file, dest, mode)
+    }
+
+    pub fn document(&self) -> Option<papers_document::Document> {
+        self.imp().document_view.model().document()
     }
 
     pub fn is_empty(&self) -> bool {

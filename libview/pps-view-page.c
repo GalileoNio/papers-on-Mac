@@ -9,10 +9,13 @@
 #include "config.h"
 #endif
 
+#include "pps-annotation-layer.h"
 #include "pps-view-page.h"
 
 #include <string.h>
 
+#include "pps-annotation-layer-ink.h"
+#include "pps-annotation-layer-objects.h"
 #include "pps-colors.h"
 #include "pps-debug.h"
 #include "pps-overlay.h"
@@ -31,6 +34,12 @@ typedef struct
 	PpsAnnotation *annot;
 } MovingAnnotInfo;
 
+enum {
+	LAYER_INK,
+	LAYER_OBJECTS,
+	LAYER_COUNT
+};
+
 typedef struct
 {
 	gint index;
@@ -47,6 +56,7 @@ typedef struct
 
 	gint cursor_page;
 	gint cursor_offset;
+	PpsAnnotationLayer *layers[LAYER_COUNT];
 } PpsViewPagePrivate;
 
 G_DEFINE_TYPE_WITH_CODE (PpsViewPage, pps_view_page, GTK_TYPE_WIDGET, G_ADD_PRIVATE (PpsViewPage) G_IMPLEMENT_INTERFACE (GTK_TYPE_ACCESSIBLE_TEXT, pps_view_page_accessible_text_init))
@@ -545,6 +555,12 @@ pps_view_page_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 	area_rect.width = width;
 	area_rect.height = height;
 
+	if (priv->layers[LAYER_INK] && gtk_widget_get_visible (GTK_WIDGET (priv->layers[LAYER_INK]))) {
+		gtk_snapshot_push_blend (snapshot, GSK_BLEND_MODE_MULTIPLY);
+		pps_annotation_layer_ink_snapshot_below (PPS_ANNOTATION_LAYER_INK (priv->layers[LAYER_INK]), snapshot);
+		gtk_snapshot_pop (snapshot);
+	}
+
 	/* snap the texture to a physical pixel so it is not blurred */
 	/* FIXME: it is not clear why a translation of 1 - ceil(fractional_scale) / fractional_scale
 	is necessary, but it seems to be so in practice. It looks like it is important to have
@@ -590,6 +606,10 @@ pps_view_page_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 		draw_debug_borders (snapshot, page, &area_rect);
 
 	GTK_WIDGET_CLASS (pps_view_page_parent_class)->snapshot (widget, snapshot);
+
+	if (priv->layers[LAYER_INK] && gtk_widget_get_visible (GTK_WIDGET (priv->layers[LAYER_INK]))) {
+		gtk_snapshot_pop (snapshot);
+	}
 }
 
 static void
@@ -605,14 +625,51 @@ inverted_changed_cb (PpsDocumentModel *model,
 }
 
 static void
+display_annotation_layers (PpsViewPage *page)
+{
+	PpsViewPagePrivate *priv = GET_PRIVATE (page);
+	PpsAnnotationEditingState state = pps_document_model_get_annotation_editing_state (priv->model);
+	PpsAnnotationLayer *layer = NULL;
+
+	if (state != PPS_ANNOTATION_EDITING_STATE_TEXT && priv->layers[LAYER_OBJECTS]) {
+		gtk_widget_set_visible (GTK_WIDGET (priv->layers[LAYER_OBJECTS]), FALSE);
+	}
+
+	if (state != PPS_ANNOTATION_EDITING_STATE_INK && priv->layers[LAYER_INK]) {
+		gtk_widget_set_visible (GTK_WIDGET (priv->layers[LAYER_INK]), FALSE);
+	}
+
+	if (state == PPS_ANNOTATION_EDITING_STATE_TEXT) {
+		if (!priv->layers[LAYER_OBJECTS]) {
+			priv->layers[LAYER_OBJECTS] = PPS_ANNOTATION_LAYER (pps_annotation_layer_objects_new (pps_document_model_get_document (priv->model), priv->model, priv->annots_context));
+			gtk_widget_insert_after (GTK_WIDGET (priv->layers[LAYER_OBJECTS]), GTK_WIDGET (page), NULL);
+		}
+		layer = priv->layers[LAYER_OBJECTS];
+	} else if (state == PPS_ANNOTATION_EDITING_STATE_INK) {
+		if (!priv->layers[LAYER_INK]) {
+			priv->layers[LAYER_INK] = PPS_ANNOTATION_LAYER (pps_annotation_layer_ink_new (pps_document_model_get_document (priv->model), priv->model, priv->annots_context));
+			gtk_widget_insert_before (GTK_WIDGET (priv->layers[LAYER_INK]), GTK_WIDGET (page), NULL);
+		}
+		layer = priv->layers[LAYER_INK];
+	}
+
+	if (layer) {
+		pps_annotation_layer_set_page (layer, priv->index);
+		gtk_widget_set_visible (GTK_WIDGET (layer), TRUE);
+	}
+}
+
+static void
 job_finished_cb (PpsPixbufCache *pixbuf_cache,
                  int finished_page,
                  PpsViewPage *page)
 {
 	PpsViewPagePrivate *priv = GET_PRIVATE (page);
 
-	if (finished_page == priv->index)
+	if (finished_page == priv->index) {
+		display_annotation_layers (page);
 		gtk_widget_queue_draw (GTK_WIDGET (page));
+	}
 }
 
 static void
@@ -1356,6 +1413,12 @@ pps_view_page_dispose (GObject *object)
 	g_clear_object (&priv->search_context);
 	g_clear_object (&priv->annots_context);
 
+	for (int i = 0; i < LAYER_COUNT; i++) {
+		if (priv->layers[i]) {
+			gtk_widget_unparent (GTK_WIDGET (priv->layers[i]));
+		}
+	}
+
 	G_OBJECT_CLASS (pps_view_page_parent_class)->dispose (object);
 }
 
@@ -1376,6 +1439,7 @@ pps_view_page_size_allocate (GtkWidget *widget,
 		if (PPS_IS_OVERLAY (child)) {
 			gdouble padding;
 			g_autofree PpsRectangle *doc_rect;
+			GdkRectangle minimum_area = { 0, 0, 0, 0 };
 
 			doc_rect = pps_overlay_get_area (PPS_OVERLAY (child), &padding);
 
@@ -1386,7 +1450,20 @@ pps_view_page_size_allocate (GtkWidget *widget,
 
 			gtk_widget_set_size_request (child, real_view_area.width, real_view_area.height);
 
-			gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, real_view_area.height, NULL, NULL, NULL, NULL);
+			/* FIXME: we first allocate a widget its minimum size to force any text view to recompute its height */
+			gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, real_view_area.height, &minimum_area.width, NULL, NULL, NULL);
+			gtk_widget_measure (child, GTK_ORIENTATION_VERTICAL, real_view_area.width, &minimum_area.height, NULL, NULL, NULL);
+			gtk_widget_size_allocate (child, &minimum_area, baseline);
+
+			gtk_widget_size_allocate (child, &real_view_area, baseline);
+		} else if (PPS_IS_ANNOTATION_LAYER (child)) {
+			real_view_area.x = 0;
+			real_view_area.y = 0;
+			real_view_area.width = width;
+			real_view_area.height = height;
+			gtk_widget_set_size_request (child, width, height);
+			// TODO: this is a temporary solution to eliminate the warning
+			gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, height, NULL, NULL, NULL, NULL);
 			gtk_widget_size_allocate (child, &real_view_area, baseline);
 		}
 	}
@@ -1505,6 +1582,8 @@ pps_view_page_set_page (PpsViewPage *page, gint index)
 	priv->had_search_results = FALSE;
 
 	g_object_notify_by_pspec (G_OBJECT (page), properties[PROP_PAGE]);
+
+	display_annotation_layers (page);
 
 	gtk_widget_queue_resize (GTK_WIDGET (page));
 }

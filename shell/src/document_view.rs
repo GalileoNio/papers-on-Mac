@@ -1,4 +1,5 @@
 use crate::deps::*;
+use crate::window::WindowRunMode;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -60,6 +61,30 @@ mod imp {
         pub(super) annot_menu: TemplateChild<gio::Menu>,
         #[template_child]
         pub(super) annot_menu_child: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub(super) annot_toolbar: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub(super) zoom_toolbar: TemplateChild<gtk::Box>,
+
+        // Ink and text tools
+        #[template_child]
+        pub(super) eraser_settings_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub(super) eraser_radius_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) pencil_stroke_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) pencil_color_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) highlight_stroke_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) highlight_color_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) text_font_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) text_color_popover: TemplateChild<gtk::Popover>,
+        #[template_child]
+        pub(super) draw_revealer: TemplateChild<gtk::Revealer>,
 
         // sidebar
         #[template_child]
@@ -154,6 +179,9 @@ mod imp {
         // Annotations
         #[template_child]
         pub(super) annots_context: TemplateChild<papers_view::AnnotationsContext>,
+        pub(super) deletion_toast: RefCell<Option<adw::Toast>>,
+        #[template_child]
+        pub(super) draw_button: TemplateChild<gtk::Button>,
 
         // Signature
         #[template_child]
@@ -192,6 +220,8 @@ mod imp {
             PpsSidebarLayers::ensure_type();
             PpsSidebarLinks::ensure_type();
             PpsSidebarThumbnails::ensure_type();
+
+            crate::simple_color_swatch::SimpleColorSwatch::ensure_type();
 
             klass.bind_template();
             klass.bind_template_callbacks();
@@ -271,6 +301,30 @@ mod imp {
             self.find_sidebar.set_search_context(Some(&search_context));
             self.view.set_search_context(&search_context);
             self.search_context.replace(Some(search_context));
+
+            // Auto-dismiss deletion toast when any undoable action is added
+            self.undo_context.connect_stacks_changed(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                move |_context, _handler| {
+                    // Dismiss any existing deletion toast when a new action is added
+                    let toast = obj.deletion_toast.borrow_mut().take();
+                    if let Some(toast) = toast {
+                        toast.dismiss();
+                    }
+                }
+            ));
+
+            let eraser_settings_popover = self.eraser_settings_button.popover().unwrap();
+            eraser_settings_popover.set_has_arrow(false);
+            eraser_settings_popover.set_offset(0, -8);
+            self.eraser_radius_popover.set_offset(0, -8);
+            self.pencil_stroke_popover.set_offset(0, -8);
+            self.pencil_color_popover.set_offset(0, -8);
+            self.highlight_stroke_popover.set_offset(0, -8);
+            self.highlight_color_popover.set_offset(0, -8);
+            self.text_font_popover.set_offset(0, -8);
+            self.text_color_popover.set_offset(0, -8);
         }
     }
 
@@ -359,14 +413,21 @@ mod imp {
                 .default_settings
                 .set_boolean("show-sidebar", self.split_view.shows_sidebar());
 
-            let annot_color = self
-                .document_action_group
-                .action_state("annot-color")
-                .unwrap();
+            let annot_keys = vec![
+                "annot-color",
+                "pen-color",
+                "pen-stroke",
+                "highlight-stroke",
+                "highlight-color",
+                "text-color",
+                "eraser-mode-objects",
+            ];
 
-            let _ = self
-                .default_settings
-                .set_string("annot-color", annot_color.str().unwrap_or_default());
+            for key in annot_keys {
+                let action_value = self.document_action_group.action_state(key).unwrap();
+
+                let _ = self.default_settings.set_value(key, &action_value);
+            }
 
             if cfg!(feature = "spell-check") {
                 let _ = self
@@ -386,10 +447,10 @@ mod imp {
         where
             F: FnOnce(papers_view::Metadata),
         {
-            if let Some(metadata) = self.metadata() {
-                if !self.is_empty() {
-                    f(metadata);
-                }
+            if let Some(metadata) = self.metadata()
+                && !self.is_empty()
+            {
+                f(metadata);
             }
         }
 
@@ -420,6 +481,20 @@ mod imp {
             } else if n_pages == 2 {
                 self.model.set_dual_page_odd_pages_left(true);
             }
+
+            if self
+                .document()
+                .unwrap()
+                .dynamic_cast_ref::<DocumentAnnotations>()
+                .is_some_and(|d| d.can_add_annotation())
+            {
+                self.annot_toolbar.set_visible(true);
+                self.zoom_toolbar.set_margin_bottom(70);
+            } else {
+                self.annot_toolbar.set_visible(false);
+                self.zoom_toolbar
+                    .set_margin_bottom(self.annot_toolbar.margin_bottom());
+            }
         }
 
         pub(super) fn setup_view_from_metadata(&self) {
@@ -429,14 +504,13 @@ mod imp {
 
             // caret navigation mode
             if self.view.supports_caret_navigation() {
-                if let Some(caret_position) = metadata.string("caret-position") {
-                    if let Some((page, offset)) =
+                if let Some(caret_position) = metadata.string("caret-position")
+                    && let Some((page, offset)) =
                         Variant::parse(VariantTy::new("(uu)").ok(), &caret_position)
                             .ok()
                             .and_then(|v| v.get::<(u32, u32)>())
-                    {
-                        self.view.set_caret_cursor_position(page, offset);
-                    }
+                {
+                    self.view.set_caret_cursor_position(page, offset);
                 }
 
                 if let Some(caret_navigation) = metadata.boolean("caret-navigation") {
@@ -465,12 +539,12 @@ mod imp {
             }
 
             // Zoom
-            if self.model.sizing_mode() == SizingMode::Free {
-                if let Some(zoom) = metadata.double("zoom") {
-                    let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
-                    let zoom = zoom * dpi / 72.;
-                    self.model.set_scale(zoom);
-                }
+            if self.model.sizing_mode() == SizingMode::Free
+                && let Some(zoom) = metadata.double("zoom")
+            {
+                let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
+                let zoom = zoom * dpi / 72.;
+                self.model.set_scale(zoom);
             }
 
             // Rotation
@@ -562,9 +636,9 @@ mod imp {
 
             self.sidebar_stack
                 .set_visible_child(&self.find_sidebar.get());
-            self.find_sidebar.grab_focus();
             self.document_action_group
                 .change_action_state("show-sidebar", &true.into());
+            self.find_sidebar.grab_focus();
             self.set_action_enabled("find-next", true);
             self.set_action_enabled("find-previous", true);
         }
@@ -610,10 +684,21 @@ mod imp {
                 self.document_action_group
                     .change_action_state("show-sidebar", &show_sidebar.into());
             }
+            let annot_keys = vec![
+                "annot-color",
+                "pen-color",
+                "pen-stroke",
+                "highlight-stroke",
+                "highlight-color",
+                "text-color",
+                "eraser-mode-objects",
+            ];
 
-            let annot_color = settings.string("annot-color");
-            self.document_action_group
-                .change_action_state("annot-color", &annot_color.as_str().into());
+            for key in annot_keys {
+                let setting_value = settings.value(key);
+                self.document_action_group
+                    .change_action_state(key, &setting_value);
+            }
 
             // document model
             self.model.set_continuous(settings.boolean("continuous"));
@@ -702,8 +787,12 @@ mod imp {
                 .unwrap_or_default();
 
             let secondary_text = match (forms_modified, annots_modified) {
-                (true, true) => Some(gettext("Document contains new or modified annotations and form fields that have been filled out.")),
-                (true, false) => Some(gettext("Document contains form fields that have been filled out.")),
+                (true, true) => Some(gettext(
+                    "Document contains new or modified annotations and form fields that have been filled out.",
+                )),
+                (true, false) => Some(gettext(
+                    "Document contains form fields that have been filled out.",
+                )),
                 (false, true) => Some(gettext("Document contains new or modified annotations.")),
                 (false, false) => None,
             };
@@ -755,6 +844,8 @@ mod imp {
         }
 
         pub(super) fn close_handled(&self) -> glib::Propagation {
+            self.save_settings();
+
             if let Some(id) = self.modified_handler_id.take() {
                 self.document().unwrap().disconnect(id);
             }
@@ -766,8 +857,6 @@ mod imp {
             if self.check_print_queue() {
                 return glib::Propagation::Stop;
             }
-
-            self.save_settings();
 
             glib::Propagation::Proceed
         }
@@ -835,8 +924,9 @@ impl PpsDocumentView {
         document: &Document,
         metadata: Option<&papers_view::Metadata>,
         dest: Option<&LinkDest>,
+        mode: WindowRunMode,
     ) {
-        self.imp().open_document(document, metadata, dest);
+        self.imp().open_document(document, metadata, dest, mode);
     }
 
     pub fn reload_document(&self, document: Option<&Document>) {
@@ -850,8 +940,13 @@ impl PpsDocumentView {
     pub fn focus_view(&self) {
         self.imp().view.grab_focus();
     }
+
     pub fn is_sidebar_visible(&self) -> bool {
         self.imp().split_view.shows_sidebar()
+    }
+
+    pub fn open_annotation_editor(&self, annot: &papers_document::Annotation) {
+        self.imp().view.open_annotation_editor(annot);
     }
 }
 

@@ -231,6 +231,13 @@ const RUST_LAYOUTS: &[(&str, Layout)] = &[
         },
     ),
     (
+        "PpsAnnotationInkClass",
+        Layout {
+            size: size_of::<PpsAnnotationInkClass>(),
+            alignment: align_of::<PpsAnnotationInkClass>(),
+        },
+    ),
+    (
         "PpsAnnotationMarkup",
         Layout {
             size: size_of::<PpsAnnotationMarkup>(),
@@ -693,6 +700,20 @@ const RUST_LAYOUTS: &[(&str, Layout)] = &[
         },
     ),
     (
+        "PpsInkList",
+        Layout {
+            size: size_of::<PpsInkList>(),
+            alignment: align_of::<PpsInkList>(),
+        },
+    ),
+    (
+        "PpsInkTime",
+        Layout {
+            size: size_of::<PpsInkTime>(),
+            alignment: align_of::<PpsInkTime>(),
+        },
+    ),
+    (
         "PpsLayer",
         Layout {
             size: size_of::<PpsLayer>(),
@@ -788,6 +809,13 @@ const RUST_LAYOUTS: &[(&str, Layout)] = &[
         Layout {
             size: size_of::<PpsPageClass>(),
             alignment: align_of::<PpsPageClass>(),
+        },
+    ),
+    (
+        "PpsPath",
+        Layout {
+            size: size_of::<PpsPath>(),
+            alignment: align_of::<PpsPath>(),
         },
     ),
     (
@@ -918,6 +946,7 @@ const RUST_CONSTANTS: &[(&str, &str)] = &[
     ("(gint) PPS_ANNOTATION_TEXT_MARKUP_UNDERLINE", "2"),
     ("(gint) PPS_ANNOTATION_TYPE_ATTACHMENT", "3"),
     ("(gint) PPS_ANNOTATION_TYPE_FREE_TEXT", "2"),
+    ("(gint) PPS_ANNOTATION_TYPE_INK", "6"),
     ("(gint) PPS_ANNOTATION_TYPE_STAMP", "5"),
     ("(gint) PPS_ANNOTATION_TYPE_TEXT", "1"),
     ("(gint) PPS_ANNOTATION_TYPE_TEXT_MARKUP", "4"),
@@ -1023,7 +1052,8 @@ const RUST_CONSTANTS: &[(&str, &str)] = &[
     ("(gint) PPS_LINK_DEST_TYPE_PAGE_LABEL", "7"),
     ("(gint) PPS_LINK_DEST_TYPE_UNKNOWN", "8"),
     ("(gint) PPS_LINK_DEST_TYPE_XYZ", "1"),
-    ("PPS_MAJOR_VERSION", "49"),
+    ("PPS_MAJOR_VERSION", "50"),
+    ("PPS_MINOR_VERSION", "0"),
     ("(guint) PPS_RENDER_ANNOTS_3D", "16777216"),
     ("(guint) PPS_RENDER_ANNOTS_ALL", "67108863"),
     ("(guint) PPS_RENDER_ANNOTS_CARET", "8192"),

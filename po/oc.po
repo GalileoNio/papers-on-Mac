@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Evince HEAD\n"
 "Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/papers/issues/\n"
-"POT-Creation-Date: 2025-10-22 13:59+0000\n"
-"PO-Revision-Date: 2025-10-23 13:02+0200\n"
+"POT-Creation-Date: 2026-03-27 08:59+0000\n"
+"PO-Revision-Date: 2026-03-31 13:39+0200\n"
 "Last-Translator: Quentin PAGÈS\n"
 "Language-Team: Tot En Òc\n"
 "Language: oc\n"
@@ -16,13 +16,13 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Generator: Poedit 3.8\n"
+"X-Generator: Poedit 3.9\n"
 "X-Project-Style: gnome\n"
 
 #. Manually set name and icon
 #: data/org.gnome.Papers.desktop.in.in:2 data/org.gnome.Papers.metainfo.xml.in.in:9
-#: shell/resources/pps-document-view.blp:85 shell/resources/pps-loader-view.blp:10 shell/src/application.rs:47
-#: shell/src/application.rs:359
+#: shell/resources/pps-document-view.blp:88 shell/resources/pps-loader-view.blp:10 shell/src/application.rs:47
+#: shell/src/application.rs:389
 msgid "Document Viewer"
 msgstr "Visionador de documents"
 
@@ -205,13 +205,13 @@ msgstr "Apond la presa en carga de la lectura dels documents PDF"
 
 #. translators: this is the document security state
 #: libdocument/backend/pdf/pps-poppler.c:737 libdocument/backend/pdf/pps-poppler.c:743
-#: nautilus/pps-nautilus-extension.c:100 shell/src/properties_general.rs:336
+#: nautilus/pps-nautilus-extension.c:93 shell/src/properties_general.rs:336
 msgid "Yes"
 msgstr "Òc"
 
 #. translators: this is the document security state
 #: libdocument/backend/pdf/pps-poppler.c:740 libdocument/backend/pdf/pps-poppler.c:743
-#: nautilus/pps-nautilus-extension.c:102 shell/src/properties_general.rs:337
+#: nautilus/pps-nautilus-extension.c:95 shell/src/properties_general.rs:337
 msgid "No"
 msgstr "Non"
 
@@ -437,7 +437,7 @@ msgstr "Tipe MIME desconegut"
 msgid "This work is in the Public Domain"
 msgstr "Aquesta òbra es dins lo domeni public"
 
-#: libview/context/pps-attachment-context.c:350 shell/src/document_view/actions.rs:1042
+#: libview/context/pps-attachment-context.c:350
 msgid "Save Attachment"
 msgid_plural "Save Attachments"
 msgstr[0] "Enregistrar la pèça junta"
@@ -448,7 +448,7 @@ msgstr[1] "Enregistrar las pèças juntas"
 msgid "Page %s"
 msgstr "Pagina %s"
 
-#: libview/pps-annotation-window.c:237
+#: libview/pps-annotation-window.c:239 shell/resources/pps-sidebar-annotations.blp:60
 msgid "Edit Note"
 msgstr "Modificar la nòta"
 
@@ -484,7 +484,7 @@ msgstr "Finalizacion…"
 #: libview/pps-print-operation.c:335
 #, c-format
 msgid "Generating preview: page %d of %d"
-msgstr "Generacion de l'apercebut : pagina %d sus %d"
+msgstr "Generacion de l'apercebut : pagina %d de %d"
 
 #. Initial state
 #: libview/pps-print-operation.c:341
@@ -494,7 +494,7 @@ msgstr "Preparacion de l'impression…"
 #: libview/pps-print-operation.c:345
 #, c-format
 msgid "Printing page %d of %d…"
-msgstr "Impression de la pagina %d sus %d…"
+msgstr "Impression de la pagina %d de %d…"
 
 #: libview/pps-print-operation.c:1334
 msgid "Invalid Page Selection"
@@ -505,8 +505,8 @@ msgid "Your print range selection does not include any pages"
 msgstr "Vòstre interval d'impression inclutz pas cap de pagina"
 
 #. show close if the certificate is null, or if no cert is found
-#: libview/pps-print-operation.c:1336 previewer/pps-previewer-window.blp:81 shell/resources/pps-document-view.blp:565
-#: shell/resources/pps-window.blp:138 shell/src/document_view/io.rs:602
+#: libview/pps-print-operation.c:1336 previewer/pps-previewer-window.blp:81 shell/resources/pps-document-view.blp:789
+#: shell/resources/pps-window.blp:138 shell/src/document_view/io.rs:566
 msgid "_Close"
 msgstr "_Tampar"
 
@@ -582,51 +582,51 @@ msgstr "S'es activat, un contorn serà present al torn de cada pagina."
 msgid "Page Handling"
 msgstr "Gestion de las paginas"
 
-#: libview/pps-view.c:2110
+#: libview/pps-view.c:2144
 msgid "Go to first page"
 msgstr "Anar a la primièra pagina"
 
-#: libview/pps-view.c:2112
+#: libview/pps-view.c:2146
 msgid "Go to previous page"
 msgstr "Anar a la pagina precedenta"
 
-#: libview/pps-view.c:2114
+#: libview/pps-view.c:2148
 msgid "Go to next page"
 msgstr "Anar a la pagina seguenta"
 
-#: libview/pps-view.c:2116
+#: libview/pps-view.c:2150
 msgid "Go to last page"
 msgstr "Anar a la darrièra pagina"
 
-#: libview/pps-view.c:2118
+#: libview/pps-view.c:2152
 msgid "Go to page"
 msgstr "Anar a la pagina"
 
-#: libview/pps-view.c:2120
+#: libview/pps-view.c:2154
 msgid "Find"
 msgstr "Recercar"
 
-#: libview/pps-view.c:2149
+#: libview/pps-view.c:2183
 #, c-format
 msgid "Go to page %s"
 msgstr "Anar a la pagina %s"
 
-#: libview/pps-view.c:2155
+#: libview/pps-view.c:2189
 #, c-format
 msgid "Go to %s on file “%s”"
 msgstr "Anar a %s sul fichièr « %s »"
 
-#: libview/pps-view.c:2158
+#: libview/pps-view.c:2192
 #, c-format
 msgid "Go to file “%s”"
 msgstr "Anar a la pagina « %s »"
 
-#: libview/pps-view.c:2166
+#: libview/pps-view.c:2200
 #, c-format
 msgid "Launch %s"
 msgstr "Aviar %s"
 
-#: libview/pps-view.c:2173
+#: libview/pps-view.c:2207
 #, c-format
 msgid "Reset form"
 msgstr "Reïnicializar lo formulari"
@@ -646,12 +646,12 @@ msgstr "Anar a la pagina :"
 #: previewer/pps-page-selector.c:65 previewer/pps-page-selector.c:104
 #, c-format
 msgid "(%d of %d)"
-msgstr "(%d sus %d)"
+msgstr "(%d de %d)"
 
 #: previewer/pps-page-selector.c:67 previewer/pps-page-selector.c:108
 #, c-format
 msgid "of %d"
-msgstr "sus %d"
+msgstr "de %d"
 
 #: previewer/pps-page-selector.blp:13 shell/resources/pps-page-selector.blp:13
 msgid "Select page"
@@ -693,7 +693,7 @@ msgstr "Fichièr descriptor indicant los paramètres d’impression"
 msgid "GNOME Document Previewer"
 msgstr "Previsualizador de documents de GNOME"
 
-#: previewer/pps-previewer-window.c:171 previewer/pps-previewer-window.c:494 shell/src/application.rs:72
+#: previewer/pps-previewer-window.c:171 previewer/pps-previewer-window.c:494
 msgid "Papers Document Viewer"
 msgstr "Visionador de documents Papers"
 
@@ -702,7 +702,7 @@ msgstr "Visionador de documents Papers"
 msgid "The selected printer “%s” could not be found"
 msgstr "L'imprimenta seleccionada « %s » pòt pas èsser trobada"
 
-#: previewer/pps-previewer-window.c:472 shell/src/document_view/io.rs:201 shell/src/document_view/io.rs:202
+#: previewer/pps-previewer-window.c:472 shell/src/document_view/io.rs:204 shell/src/document_view/io.rs:205
 msgid "Papers"
 msgstr "Papers"
 
@@ -714,7 +714,7 @@ msgstr "Pagina precedenta"
 msgid "Next Page"
 msgstr "Pagina seguenta"
 
-#: previewer/pps-previewer-window.blp:31 shell/resources/pps-document-view.blp:210
+#: previewer/pps-previewer-window.blp:31 shell/resources/pps-document-view.blp:213
 msgid "Page Count"
 msgstr "Descompte de las paginas"
 
@@ -726,7 +726,7 @@ msgstr "_Imprimir"
 msgid "Print This Document"
 msgstr "Imprimir aqueste document"
 
-#: previewer/pps-previewer-window.blp:48 shell/resources/pps-document-view.blp:287
+#: previewer/pps-previewer-window.blp:48 shell/resources/pps-document-view.blp:293
 msgid "Zoom Out"
 msgstr "Zoom arrièr"
 
@@ -734,20 +734,20 @@ msgstr "Zoom arrièr"
 msgid "Normal Size"
 msgstr "Talha normala"
 
-#: previewer/pps-previewer-window.blp:62 shell/resources/pps-document-view.blp:275
+#: previewer/pps-previewer-window.blp:62 shell/resources/pps-document-view.blp:280
 msgid "Zoom In"
 msgstr "Zoom avant"
 
-#: previewer/pps-previewer-window.blp:78 shell/src/document_view/print.rs:110
+#: previewer/pps-previewer-window.blp:78 shell/src/document_view/print.rs:114
 msgid "Failed to Print Document"
 msgstr "L'impression del document a fracassat"
 
-#: nautilus/pps-nautilus-extension.c:104 shell/resources/pps-annotation-properties-dialog.blp:60
+#: nautilus/pps-nautilus-extension.c:97 shell/resources/pps-annotation-properties-dialog.blp:60
 #: shell/src/properties_general.rs:338
 msgid "Unknown"
 msgstr "Desconegut"
 
-#: nautilus/pps-nautilus-extension.c:149
+#: nautilus/pps-nautilus-extension.c:138
 msgid "Document Properties"
 msgstr "Proprietats del document"
 
@@ -772,12 +772,12 @@ msgid "Keywords"
 msgstr "Mots clau"
 
 #: nautilus/pps-nautilus-extension.h:50 shell/src/properties_general.rs:304
-msgid "Producer"
-msgstr "Productor"
+msgid "Document produced with"
+msgstr "Document produch amb"
 
 #: nautilus/pps-nautilus-extension.h:51 shell/src/properties_general.rs:305
-msgid "Creator"
-msgstr "Creator"
+msgid "Source file created with"
+msgstr "Fichièr font creat amb"
 
 #: nautilus/pps-nautilus-extension.h:52 shell/src/properties_general.rs:316
 msgid "Created"
@@ -872,7 +872,7 @@ msgstr "Cercle"
 msgid "_Markup Type"
 msgstr "_Tipe de balisatge"
 
-#: shell/resources/pps-annotation-properties-dialog.blp:75
+#: shell/resources/pps-annotation-properties-dialog.blp:75 shell/resources/pps-document-view.blp:488
 msgid "Highlight"
 msgstr "Suslinhar"
 
@@ -901,59 +901,92 @@ msgid "Pop up note while scrolling the document"
 msgstr "Afichar la nòta en fasent defilar lo document"
 
 #. Translators: Translators: This is an action (a verb in English) that opens the sidebar to start a search
-#: shell/resources/pps-document-view.blp:76
+#: shell/resources/pps-document-view.blp:79
 msgid "Search"
 msgstr "Recercar"
 
-#: shell/resources/pps-document-view.blp:91 shell/resources/pps-window.blp:35
+#: shell/resources/pps-document-view.blp:94 shell/resources/pps-window.blp:35
 msgid "Main Menu"
 msgstr "Menú principal"
 
-#: shell/resources/pps-document-view.blp:110
+#: shell/resources/pps-document-view.blp:113
 msgid "Thumbnails"
 msgstr "Vinhetas"
 
-#: shell/resources/pps-document-view.blp:121
+#: shell/resources/pps-document-view.blp:124
 msgid "Outline"
 msgstr "Esquèma"
 
-#: shell/resources/pps-document-view.blp:133
+#: shell/resources/pps-document-view.blp:136
 msgid "Annotations"
 msgstr "Anotacions"
 
-#: shell/resources/pps-document-view.blp:151
+#: shell/resources/pps-document-view.blp:154
 msgid "Attachments"
 msgstr "Pèças juntas"
 
-#: shell/resources/pps-document-view.blp:167
+#: shell/resources/pps-document-view.blp:170
 msgid "Layers"
 msgstr "Jaces"
 
-#: shell/resources/pps-document-view.blp:197
+#: shell/resources/pps-document-view.blp:200
 msgid "Toggle Sidebar"
 msgstr "Afichar o amagar lo panèl lateral"
 
-#: shell/resources/pps-document-view.blp:203
+#: shell/resources/pps-document-view.blp:206
 msgid "Document Menu"
 msgstr "Menú del document"
 
-#: shell/resources/pps-document-view.blp:223 shell/src/document_view/io.rs:265
+#: shell/resources/pps-document-view.blp:226
 msgid "Document has been digitally signed."
 msgstr "Lo document foguèt signat electronicament."
 
-#: shell/resources/pps-document-view.blp:224
+#: shell/resources/pps-document-view.blp:227
 msgid "View Signature…"
 msgstr "Afichar la signatura…"
 
-#: shell/resources/pps-document-view.blp:257
+#: shell/resources/pps-document-view.blp:260
 msgid "Fit Automatically"
-msgstr "_Adaptar automaticament"
+msgstr "Adaptar automaticament"
 
-#: shell/resources/pps-document-view.blp:534
+#: shell/resources/pps-document-view.blp:343 shell/resources/pps-document-view.blp:385
+#: shell/resources/pps-document-view.blp:416
+msgid "Choose Color"
+msgstr "Causir la color"
+
+#: shell/resources/pps-document-view.blp:363
+msgid "Font Settings"
+msgstr "Paramètres de la polissa"
+
+#: shell/resources/pps-document-view.blp:431
+msgid "Pencil Size"
+msgstr "Talha del gredon"
+
+#: shell/resources/pps-document-view.blp:458
+msgid "Change Eraser Radius"
+msgstr "Cambiar rai del boissador"
+
+#: shell/resources/pps-document-view.blp:476
+msgid "Insert Text"
+msgstr "Inserir un tèxte"
+
+#: shell/resources/pps-document-view.blp:482
+msgid "Draw"
+msgstr "Dessenhar"
+
+#: shell/resources/pps-document-view.blp:494
+msgid "Erase Annotations"
+msgstr "Escafar las anotacions"
+
+#: shell/resources/pps-document-view.blp:511 shell/src/document_view/actions.rs:1198
+msgid "Edit Document"
+msgstr "Editar lo document"
+
+#: shell/resources/pps-document-view.blp:758
 msgid "Selection too Small"
 msgstr "Seleccion tròpa pichona"
 
-#: shell/resources/pps-document-view.blp:535
+#: shell/resources/pps-document-view.blp:759
 msgid ""
 "A signature of this size may be too small to read. If you would like to create a potentially more readable "
 "signature, press `Start over` and draw a bigger rectangle."
@@ -961,178 +994,247 @@ msgstr ""
 "Una signatura d'aquesta talha pòt èsser tròp pichona a legir. Se volètz crear una signatura potencialament mai "
 "legibla, quichatz sus « Recomençar « e dessenhatz un rectangle mai grand."
 
-#: shell/resources/pps-document-view.blp:542
+#: shell/resources/pps-document-view.blp:766
 msgid "Start _Over"
 msgstr "_Recomençar"
 
-#: shell/resources/pps-document-view.blp:543
+#: shell/resources/pps-document-view.blp:767
 msgid "_Sign"
 msgstr "_Signar"
 
-#: shell/resources/pps-document-view.blp:550
+#: shell/resources/pps-document-view.blp:774
 msgid "Abort Printing?"
 msgstr "Interrompre l'impression ?"
 
-#: shell/resources/pps-document-view.blp:551
+#: shell/resources/pps-document-view.blp:775
 msgid "There is one or more active print jobs. If the window is closed, pending print jobs will not be printed."
 msgstr ""
 "I a un o mai d’un prètzfach d’impression actiu. Se tampatz la fenèstra, los prètzfaches en espèra d'impression "
 "seràn pas imprimits."
 
-#: shell/resources/pps-document-view.blp:555
+#: shell/resources/pps-document-view.blp:779
 msgid "Abort _Print and Close"
 msgstr "Anullar l'_impression e tampar"
 
-#: shell/resources/pps-document-view.blp:556 shell/src/document_view.rs:726 shell/src/document_view/io.rs:486
-#: shell/src/document_view/io.rs:530 shell/src/document_view/io.rs:714
+#: shell/resources/pps-document-view.blp:780 shell/src/document_view.rs:815 shell/src/document_view/io.rs:439
+#: shell/src/document_view/io.rs:487 shell/src/document_view/io.rs:679
 msgid "_Cancel"
 msgstr "_Anullar"
 
-#: shell/resources/pps-document-view.blp:557
+#: shell/resources/pps-document-view.blp:781
 msgid "Close _After Printing"
 msgstr "Tampar _aprèp l'impression"
 
-#: shell/resources/pps-document-view.blp:572
+#: shell/resources/pps-document-view.blp:796
 msgid "Open…"
 msgstr "Dobrir…"
 
-#: shell/resources/pps-document-view.blp:579
+#: shell/resources/pps-document-view.blp:803
 msgid "Ni_ght Mode"
 msgstr "Mòde n_uèch"
 
-#: shell/resources/pps-document-view.blp:586 shell/resources/pps-window.blp:145
+#: shell/resources/pps-document-view.blp:810 shell/resources/pps-window.blp:145
 msgid "_Keyboard Shortcuts"
 msgstr "_Acorchis de clavièr"
 
-#: shell/resources/pps-document-view.blp:591 shell/resources/pps-window.blp:150
+#: shell/resources/pps-document-view.blp:815 shell/resources/pps-window.blp:150
 msgid "_Help"
-msgstr "Ajud_a"
+msgstr "_Ajuda"
 
-#: shell/resources/pps-document-view.blp:596 shell/resources/pps-window.blp:155
+#: shell/resources/pps-document-view.blp:820 shell/resources/pps-window.blp:155
 msgid "_About Document Viewer"
 msgstr "_A prepaus del Visionador de documents"
 
-#: shell/resources/pps-document-view.blp:605
+#: shell/resources/pps-document-view.blp:829
 msgid "_Print…"
 msgstr "_Imprimir…"
 
-#: shell/resources/pps-document-view.blp:610
+#: shell/resources/pps-document-view.blp:834
 msgid "Fullscreen"
 msgstr "Ecran complèt"
 
-#: shell/resources/pps-document-view.blp:615
+#: shell/resources/pps-document-view.blp:839
 msgid "Present as Slideshow"
 msgstr "Presentar en diaporama"
 
-#: shell/resources/pps-document-view.blp:622
+#: shell/resources/pps-document-view.blp:846
 msgid "Sign D_igitally…"
 msgstr "S_ignar electronicament…"
 
-#: shell/resources/pps-document-view.blp:629
+#: shell/resources/pps-document-view.blp:853
 msgid "Open a C_opy"
 msgstr "Dobrir una _còpia"
 
-#: shell/resources/pps-document-view.blp:634 shell/src/properties_general.rs:137
+#: shell/resources/pps-document-view.blp:858 shell/src/properties_general.rs:137
 msgid "Open With…"
 msgstr "Dobrir amb…"
 
-#: shell/resources/pps-document-view.blp:639
+#: shell/resources/pps-document-view.blp:863
 msgid "_Save As…"
 msgstr "_Enregistrar jos…"
 
-#: shell/resources/pps-document-view.blp:646
+#: shell/resources/pps-document-view.blp:870
 msgid "_Continuous"
 msgstr "_Continú"
 
-#: shell/resources/pps-document-view.blp:651
+#: shell/resources/pps-document-view.blp:875
 msgid "_Dual"
 msgstr "_Doble"
 
-#: shell/resources/pps-document-view.blp:656
+#: shell/resources/pps-document-view.blp:880
 msgid "_Odd Pages Left"
 msgstr "_Paginas imparas a esquèrra"
 
-#: shell/resources/pps-document-view.blp:661
+#: shell/resources/pps-document-view.blp:885
 msgid "Right to Left Document"
 msgstr "Document de drecha a esquèrra"
 
-#: shell/resources/pps-document-view.blp:668
+#: shell/resources/pps-document-view.blp:892
 msgid "Ro_tate ⤵"
 msgstr "Pivo_tar ⤵"
 
-#: shell/resources/pps-document-view.blp:675
+#: shell/resources/pps-document-view.blp:899
 msgid "Document Prop_erties"
 msgstr "Propri_etats del document"
 
+#: shell/resources/pps-document-view.blp:952 shell/resources/pps-document-view.blp:1260
+msgid "Black"
+msgstr "Negre"
+
+#: shell/resources/pps-document-view.blp:964 shell/resources/pps-document-view.blp:1051
+#: shell/resources/pps-document-view.blp:1200
+msgid "Orange"
+msgstr "Irange"
+
+#: shell/resources/pps-document-view.blp:976 shell/resources/pps-document-view.blp:1064
+#: shell/resources/pps-document-view.blp:1212
+msgid "Red"
+msgstr "Roge"
+
+#: shell/resources/pps-document-view.blp:988 shell/resources/pps-document-view.blp:1077
+#: shell/resources/pps-document-view.blp:1224
+msgid "Purple"
+msgstr "Violet"
+
+#: shell/resources/pps-document-view.blp:1000 shell/resources/pps-document-view.blp:1090
+#: shell/resources/pps-document-view.blp:1236
+msgid "Blue"
+msgstr "Blau"
+
+#: shell/resources/pps-document-view.blp:1012 shell/resources/pps-document-view.blp:1103
+#: shell/resources/pps-document-view.blp:1248
+msgid "Green"
+msgstr "Verd"
+
+#: shell/resources/pps-document-view.blp:1038 shell/resources/pps-document-view.blp:1188
+msgid "Yellow"
+msgstr "Jaune"
+
+#: shell/resources/pps-document-view.blp:1125 shell/resources/pps-document-view.blp:1282
+#: shell/resources/pps-document-view.blp:1341
+msgid "Thin"
+msgstr "Fin"
+
+#: shell/resources/pps-document-view.blp:1137 shell/resources/pps-document-view.blp:1295
+#: shell/resources/pps-document-view.blp:1353
+msgid "Medium"
+msgstr "Mejan"
+
+#: shell/resources/pps-document-view.blp:1149 shell/resources/pps-document-view.blp:1307
+#: shell/resources/pps-document-view.blp:1365
+msgid "Thick"
+msgstr "Espés"
+
+#: shell/resources/pps-document-view.blp:1161 shell/resources/pps-document-view.blp:1319
+#: shell/resources/pps-document-view.blp:1377
+msgid "Very Thick"
+msgstr "Plan espés"
+
+#: shell/resources/pps-document-view.blp:1390
+msgid "Erase Ink"
+msgstr "Escafar la tencha"
+
+#: shell/resources/pps-document-view.blp:1396
+msgid "Erase Whole Strokes"
+msgstr "Escafar totes los traches"
+
 #. Translators: As a noun, this is describing the type of text marking annotation, as are squiggly, strikethrough, and underline. An adjective could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:713
+#: shell/resources/pps-document-view.blp:1435
 msgid "Highlight (h)"
 msgstr "Suslinhar (h)"
 
 #. Translators: As a noun or adjective, this is describing the type of text marking annotation, as are highlight, squiggly, and underline. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:729
+#: shell/resources/pps-document-view.blp:1451
 msgid "Strikethrough (k)"
 msgstr "Raiar (k)"
 
 #. Translators: As a noun, this is describing the type of text marking annotation, as are highlight, squiggly, and strikethrough. An adjective could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:745
+#: shell/resources/pps-document-view.blp:1467
 msgid "Underline (u)"
 msgstr "Soslinhar (u)"
 
 #. Translators: As an adjective, this is describing the type of text marking annotation, as are highlight, strikethrough, and underline. A noun could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:761
+#: shell/resources/pps-document-view.blp:1483
 msgid "Squiggly (q)"
 msgstr "Desformat (q)"
 
-#: shell/resources/pps-document-view.blp:852
+#: shell/resources/pps-document-view.blp:1574
 msgid "_Open Link"
 msgstr "_Dobrir lo ligam"
 
-#: shell/resources/pps-document-view.blp:858
+#: shell/resources/pps-document-view.blp:1580
+msgid "Send an Email"
+msgstr "Mandar un corrièr electronic"
+
+#: shell/resources/pps-document-view.blp:1586
 msgid "_Copy Link Address"
 msgstr "_Copiar l'adreça del ligam"
 
-#: shell/resources/pps-document-view.blp:864
+#: shell/resources/pps-document-view.blp:1592
+msgid "Copy Email Address"
+msgstr "Copiar l’adreça electronica"
+
+#: shell/resources/pps-document-view.blp:1598
 msgid "_Go To"
 msgstr "A_nar a"
 
-#: shell/resources/pps-document-view.blp:870
+#: shell/resources/pps-document-view.blp:1604
 msgid "Open in New _Window"
 msgstr "Dobrir dins una _novèla fenèstra"
 
-#: shell/resources/pps-document-view.blp:878
+#: shell/resources/pps-document-view.blp:1612
 msgid "_Copy"
 msgstr "_Copiar"
 
-#: shell/resources/pps-document-view.blp:883
+#: shell/resources/pps-document-view.blp:1617
 msgid "Select _All"
 msgstr "Seleccionar _tot"
 
-#: shell/resources/pps-document-view.blp:890
+#: shell/resources/pps-document-view.blp:1624
 msgid "_Save Image As…"
 msgstr "_Enregistrar l'imatge jos…"
 
-#: shell/resources/pps-document-view.blp:896
+#: shell/resources/pps-document-view.blp:1630
 msgid "Copy _Image"
 msgstr "Copiar l'_imatge"
 
-#: shell/resources/pps-document-view.blp:904 shell/resources/pps-sidebar-annotations.blp:72
+#: shell/resources/pps-document-view.blp:1638 shell/resources/pps-sidebar-annotations.blp:78
 msgid "_Open Attachment"
 msgstr "_Dobrir la pèça junta"
 
-#: shell/resources/pps-document-view.blp:910 shell/resources/pps-sidebar-annotations.blp:78
+#: shell/resources/pps-document-view.blp:1644 shell/resources/pps-sidebar-annotations.blp:84
 msgid "_Save Attachment As…"
 msgstr "_Enregistrar la pèça junta jos…"
 
-#: shell/resources/pps-document-view.blp:920
+#: shell/resources/pps-document-view.blp:1654
 msgid "Annotation _Properties…"
 msgstr "_Proprietats de l'anotacion…"
 
-#: shell/resources/pps-document-view.blp:926
+#: shell/resources/pps-document-view.blp:1660
 msgid "R_emove Annotation"
 msgstr "L_evar las anotacions"
 
-#: shell/resources/pps-document-view.blp:934
+#: shell/resources/pps-document-view.blp:1668
 msgid "_Add Text Annotation"
 msgstr "_Apondre una anotacion tèxte"
 
@@ -1156,12 +1258,12 @@ msgstr "Los resultats de la recèrca s’apareisseràn aquí"
 msgid "Loading Document"
 msgstr "Cargament del document"
 
-#: shell/resources/pps-loader-view.blp:48 shell/src/document_view/print.rs:49
+#: shell/resources/pps-loader-view.blp:48 shell/src/document_view/print.rs:50
 msgid "C_ancel"
 msgstr "An_ullar"
 
 #: shell/resources/pps-password-dialog.blp:5 shell/resources/pps-password-view.blp:11
-#: shell/resources/pps-password-view.blp:17 shell/src/document_view/io.rs:707
+#: shell/resources/pps-password-view.blp:17 shell/src/document_view/io.rs:672
 msgid "Password Required"
 msgstr "Senhal requesit"
 
@@ -1183,7 +1285,7 @@ msgstr "Senhal incorrècte"
 
 #: shell/resources/pps-password-dialog.blp:48
 msgid "Forget password _immediately"
-msgstr "D_oblidar lo senhal immediatament"
+msgstr "Oblidar lo senhal _immediatament"
 
 #: shell/resources/pps-password-dialog.blp:55
 msgid "Remember _forever"
@@ -1208,14 +1310,6 @@ msgstr "Tèxte de la licéncia"
 #: shell/resources/pps-properties-license.blp:79
 msgid "Further Information"
 msgstr "Informacions complémentaires"
-
-#: shell/resources/pps-properties-signatures.blp:32
-msgid "Signature Information"
-msgstr "Informacions sus la signatura"
-
-#: shell/resources/pps-properties-signatures.blp:48 shell/src/properties_signatures.rs:405
-msgid "View Details…"
-msgstr "Veire los detalhs…"
 
 #: shell/resources/pps-properties-window.blp:5
 msgid "Properties"
@@ -1582,11 +1676,11 @@ msgstr "Ecran blanc"
 msgid "No Annotations"
 msgstr "Cap d’annotacion"
 
-#: shell/resources/pps-sidebar-annotations.blp:60
+#: shell/resources/pps-sidebar-annotations.blp:66
 msgid "Annotation Properties"
 msgstr "Proprietats de las anotacions"
 
-#: shell/resources/pps-sidebar-annotations.blp:66
+#: shell/resources/pps-sidebar-annotations.blp:72
 msgid "Remove Annotation"
 msgstr "Levar las anotacions"
 
@@ -1638,131 +1732,121 @@ msgstr "© 1996-2025 Los autors del visionador de documents Papers"
 msgid "translator-credits"
 msgstr "Quentin PAGÈS"
 
-#: shell/src/application.rs:366
+#: shell/src/application.rs:396
 msgid "The page label of the document to display."
 msgstr "L'etiqueta de la pagina del document d'afichar."
 
-#: shell/src/application.rs:367
+#: shell/src/application.rs:397
 msgid "PAGE"
 msgstr "PAGINA"
 
-#: shell/src/application.rs:375
+#: shell/src/application.rs:405
 msgid "The page number of the document to display."
 msgstr "Lo numèro de la pagina del document d'afichar."
 
-#: shell/src/application.rs:376
+#: shell/src/application.rs:406
 msgid "NUMBER"
 msgstr "NUMÈRO"
 
-#: shell/src/application.rs:384
+#: shell/src/application.rs:414
 msgid "Named destination to display."
 msgstr "Destinacion nomenada d'afichar."
 
-#: shell/src/application.rs:385
+#: shell/src/application.rs:415
 msgid "DEST"
 msgstr "DEST"
 
-#: shell/src/application.rs:393
+#: shell/src/application.rs:423
 msgid "Run papers in fullscreen mode."
 msgstr "Executar papers en mòde ecran complèt."
 
-#: shell/src/application.rs:402
+#: shell/src/application.rs:432
 msgid "Run papers in presentation mode."
 msgstr "Executar papers en mòde presentacion."
 
-#: shell/src/application.rs:411
+#: shell/src/application.rs:441
 msgid "Show the version of the program."
 msgstr "Afichar la version del programa."
 
-#: shell/src/application.rs:421
+#: shell/src/application.rs:451
 msgid "[FILE…]"
 msgstr "[FICHIÈR…]"
 
-#: shell/src/document_view.rs:300
+#: shell/src/document_view.rs:354
 msgid "View Details"
 msgstr "Veire los detalhs"
 
-#: shell/src/document_view.rs:705
+#: shell/src/document_view.rs:791
 msgid "Document contains new or modified annotations and form fields that have been filled out."
 msgstr "Lo document conten d’anotacions novèlas o modificadas e de camps de formulari que son estats garnits."
 
-#: shell/src/document_view.rs:706
+#: shell/src/document_view.rs:794
 msgid "Document contains form fields that have been filled out."
 msgstr "Lo document conten de camps de formulari que son estats garnits."
 
-#: shell/src/document_view.rs:707
+#: shell/src/document_view.rs:796
 msgid "Document contains new or modified annotations."
 msgstr "Lo document conten d'anotacions novèlas o modificadas."
 
-#: shell/src/document_view.rs:715
+#: shell/src/document_view.rs:804
 msgid "If you don’t save a copy, changes will be permanently lost."
 msgstr "Se enregistratz pas una còpia, las modificacions seràn perdudas definitivament."
 
-#: shell/src/document_view.rs:716
+#: shell/src/document_view.rs:805
 msgid "Save Changes to a Copy?"
 msgstr "Enregistrar las modificacion dins una còpia ?"
 
-#: shell/src/document_view.rs:725
+#: shell/src/document_view.rs:814
 msgid "Close _Without Saving"
 msgstr "Tampar _sans enregistrar"
 
-#: shell/src/document_view.rs:727
+#: shell/src/document_view.rs:816
 msgid "_Save a Copy"
 msgstr "_Enregistrar una còpia"
 
-#: shell/src/document_view/actions.rs:844
+#: shell/src/document_view/actions.rs:995
 msgid "Save Image"
 msgstr "Enregistrar l'imatge"
 
-#: shell/src/document_view/actions.rs:880
-msgid "Couldn’t find appropriate format to save image"
-msgstr "Impossible de trobar lo format apropriat per enregistrar l'imatge"
-
-#: shell/src/document_view/actions.rs:897
-msgid "The image could not be saved."
-msgstr "L'imatge pòt pas èsser enregistrada."
-
-#: shell/src/document_view/actions.rs:969
+#: shell/src/document_view/actions.rs:1127
 msgid "Caret navigation mode is now enabled, press F7 to disable."
 msgstr "Lo mòde navegacion al cursor es ara activat, quichatz F7 per lo desactivar."
 
-#: shell/src/document_view/actions.rs:971
+#: shell/src/document_view/actions.rs:1129
 msgid "Caret navigation mode is now disabled, press F7 to enable."
 msgstr "Lo mòde navegacion al cursor es ara desactivat, quichatz F7 per l’activar."
 
-#: shell/src/document_view/actions.rs:1026 shell/src/sidebar_attachments.rs:286
+#: shell/src/document_view/actions.rs:1187
+msgid "Close Menu"
+msgstr "Tampar lo menú"
+
+#: shell/src/document_view/actions.rs:1278
 msgid "Unable to Open Attachment"
 msgstr "Impossible de dobrir la pèça junta"
 
-#: shell/src/document_view/actions.rs:1059
-msgid "The attachment could not be saved."
-msgstr "La pèça junta pòt pas èsser enregistrada."
+#: shell/src/document_view/actions.rs:1293
+msgctxt "This is an action"
+msgid "Save Attachment"
+msgstr "Enregistrar la pèça junta"
 
-#: shell/src/document_view/io.rs:269
-msgid "Digital signature is invalid"
-msgstr "La signatura electronica es invalida"
-
-#: shell/src/document_view/io.rs:280
+#: shell/src/document_view/io.rs:283
 msgid "The Document Contains No Pages"
 msgstr "Lo document a pas cap de pagina"
 
-#: shell/src/document_view/io.rs:282
+#: shell/src/document_view/io.rs:285
 msgid "The Document Contains Only Empty Pages"
 msgstr "Lo document conten pas que de paginas voidas"
 
-#: shell/src/document_view/io.rs:368 shell/src/document_view/io.rs:446
-msgid "The file could not be saved as “{}”."
-msgstr "Lo fichièr pòt pas èsser enregistrat sous « {} »."
-
-#: shell/src/document_view/io.rs:409
+#: shell/src/document_view/io.rs:361
 msgid "Save As…"
 msgstr "Enregistrar jos…"
 
-#: shell/src/document_view/io.rs:485
+#: shell/src/document_view/io.rs:438
 msgid "Draw a rectangle to insert a signature field"
 msgstr "Dessenhar un rectangle per inserir un camp de signatura"
 
-#: shell/src/document_view/io.rs:507
+#: shell/src/document_view/io.rs:461
+#, rust-format
 msgid ""
 "Digitally signed by {}\n"
 "Date: {}"
@@ -1770,70 +1854,80 @@ msgstr ""
 "Signat electronicament per {}\n"
 "Data : {}"
 
-#: shell/src/document_view/io.rs:523
+#: shell/src/document_view/io.rs:480
 msgid "Certificate Required"
 msgstr "Certificat requerit"
 
-#: shell/src/document_view/io.rs:526
+#: shell/src/document_view/io.rs:483
 msgid "Select signing certificate"
 msgstr "Seleccionar lo certificat de signatura"
 
-#: shell/src/document_view/io.rs:527
+#: shell/src/document_view/io.rs:484
 msgid "Select"
 msgstr "Seleccionar"
 
-#: shell/src/document_view/io.rs:600
+#: shell/src/document_view/io.rs:564
 msgid "A certificate is required to sign this document"
 msgstr "Se requerís un certificat per signar aqueste document"
 
-#: shell/src/document_view/io.rs:669
+#: shell/src/document_view/io.rs:633
 msgid "Save Signed File"
 msgstr "Enregistrat fichièr signat"
 
-#: shell/src/document_view/io.rs:699
+#: shell/src/document_view/io.rs:663
+#, rust-format
 msgid "Please enter password for {}"
 msgstr "Mercés de picar lo senhal per {}"
 
-#: shell/src/document_view/io.rs:715
+#: shell/src/document_view/io.rs:680
 msgid "_Login"
 msgstr "_Connexion"
 
 #. TRANSLATORS: In the context of "the job {} is being printed"
 #: shell/src/document_view/print.rs:46
+#, rust-format
 msgid "Printing job “{}”"
 msgstr "Impression del prètzfach « {} »"
 
-#: shell/src/document_view/print.rs:83
+#: shell/src/document_view/print.rs:84
 msgid "No pending jobs in queue"
 msgstr "Cap de prètzfach en espèra dins la fila"
 
-#: shell/src/document_view/signals.rs:226
-msgid "Unable to open external link"
-msgstr "Impossible de dobrir lo ligam extèrne"
+#: shell/src/document_view/print.rs:88
+#, rust-format
+msgid "{} pending job in queue"
+msgid_plural "{} pending jobs in queue"
+msgstr[0] "{} prètzfach en espèra dins la fila"
+msgstr[1] "{} prètzfaches en espèra dins la fila"
 
-#: shell/src/document_view/signals.rs:254
+#: shell/src/document_view/signals.rs:263
+#, rust-format
 msgid "Security alert: this document has been prevented from opening the file “{}”"
 msgstr "Alèrta de seguretat : avèm empachat aquesta document de dobrir lo fichièr « {} »"
 
-#: shell/src/document_view/signals.rs:433 shell/src/page_selector.rs:77 shell/src/sidebar_annotations_row.rs:82
+#: shell/src/document_view/signals.rs:449 shell/src/page_selector.rs:91 shell/src/sidebar_annotations_row.rs:82
+#, rust-format
 msgid "Page {}"
 msgstr "Pagina {}"
 
 #. Translators: Do NOT translate the content between
 #. '{' and '}' they are variable names. Changing their
 #. order is possible
-#: shell/src/page_selector.rs:230 shell/src/page_selector.rs:258
+#: shell/src/page_selector.rs:244 shell/src/page_selector.rs:271
+#, rust-format
 msgid "({pagenum} of {totalpages})"
 msgstr "({pagenum} de {totalpages})"
 
 #. Translators: the placeholder is the total amount of pages
-#: shell/src/page_selector.rs:238 shell/src/page_selector.rs:268
+#: shell/src/page_selector.rs:251 shell/src/page_selector.rs:280
+#, rust-format
 msgid "of {}"
 msgstr "de {}"
 
-#: shell/src/password_view.rs:145
+#: shell/src/password_view.rs:146
+#, rust-format
 msgid "The document “{}” is locked and requires a password before it can be opened"
-msgstr "Lo document « %s » es verrolhat e se requerís un senhal abans de lo poder dobrir"
+msgstr "Lo document « {} » es verrolhat e se requerís un senhal abans de lo poder dobrir"
 
 #: shell/src/properties_general.rs:50
 msgid "Copy to Clipboard"
@@ -1867,89 +1961,104 @@ msgstr "Contengut"
 msgid "Date &amp; Time"
 msgstr "Data e ora"
 
-#: shell/src/properties_signatures.rs:138 shell/src/properties_signatures.rs:146
-msgid "Signed by"
-msgstr "Signat per"
+#~ msgid "Producer"
+#~ msgstr "Productor"
 
-#: shell/src/properties_signatures.rs:187
-msgid "Signature is valid."
-msgstr "La signatura es valida."
+#~ msgid "Creator"
+#~ msgstr "Creator"
 
-#: shell/src/properties_signatures.rs:190
-msgid "Signature is invalid."
-msgstr "La signatura es invalida."
+#~ msgid "Signature Information"
+#~ msgstr "Informacions sus la signatura"
 
-#: shell/src/properties_signatures.rs:194
-msgid "Document has been changed after signing."
-msgstr "Lo document a cambiat aprèp la signatura."
+#~ msgid "View Details…"
+#~ msgstr "Veire los detalhs…"
 
-#: shell/src/properties_signatures.rs:198
-msgid "Signature could not be decoded."
-msgstr "Se podiá pas descodar la signatura."
+#~ msgid "Hide Details…"
+#~ msgstr "Amagar los detalhs…"
 
-#: shell/src/properties_signatures.rs:202
-msgid "Signature verification error."
-msgstr "Error de verificacion de la signatura."
+#~ msgid "Annotation deleted"
+#~ msgstr "Anotacion suprimida"
 
-#: shell/src/properties_signatures.rs:214
-msgid "Signed with a certificate issued by trusted issuer."
-msgstr "Signat amb un certificat per un emitor fisable."
+#~ msgid "_Undo"
+#~ msgstr "_Desfar"
 
-#: shell/src/properties_signatures.rs:220
-msgid "Signed with a certificate issued by untrusted issuer."
-msgstr "Signat amb un certificat per un emitor pas fisable."
+#~ msgid "Couldn’t find appropriate format to save image"
+#~ msgstr "Impossible de trobar lo format apropriat per enregistrar l'imatge"
 
-#: shell/src/properties_signatures.rs:226
-msgid "Signed with a certificate issued by unknown issuer."
-msgstr "Signat amb un certificat per un emitor desconegut."
+#~ msgid "The image could not be saved."
+#~ msgstr "L'imatge pòt pas èsser enregistrada."
 
-#: shell/src/properties_signatures.rs:231
-msgid "Signed with revoked certificate."
-msgstr "Signat amb un certificat revocat."
+#~ msgid "The attachment could not be saved."
+#~ msgstr "La pèça junta pòt pas èsser enregistrada."
 
-#: shell/src/properties_signatures.rs:235
-msgid "Signed with expired certificate."
-msgstr "Signat amb un certificat expirat."
+#~ msgid "Digital signature is invalid"
+#~ msgstr "La signatura electronica es invalida"
 
-#: shell/src/properties_signatures.rs:239
-msgid "Certificate verification error."
-msgstr "Error de verificacion del certificat."
+#~ msgid "The file could not be saved as “{}”."
+#~ msgstr "Lo fichièr pòt pas èsser enregistrat sous « {} »."
 
-#: shell/src/properties_signatures.rs:243
-msgid "Certificate has not been verified."
-msgstr "Lo certificat es pas estat verificat."
+#~ msgid "Unable to open external link"
+#~ msgstr "Impossible de dobrir lo ligam extèrne"
 
-#: shell/src/properties_signatures.rs:256
-msgid "Organization"
-msgstr "Organizacion"
+#~ msgid "Signed by"
+#~ msgstr "Signat per"
 
-#: shell/src/properties_signatures.rs:265
-msgid "Date and Time"
-msgstr "Data e ora"
+#~ msgid "Signature is valid."
+#~ msgstr "La signatura es valida."
 
-#: shell/src/properties_signatures.rs:276
-msgid "Certificate Issuer"
-msgstr "Emetor del certificat"
+#~ msgid "Signature is invalid."
+#~ msgstr "La signatura es invalida."
 
-#: shell/src/properties_signatures.rs:287
-msgid "Certificate Issuer's Email"
-msgstr "Adreça electronica de l’emetor del certificat"
+#~ msgid "Document has been changed after signing."
+#~ msgstr "Lo document a cambiat aprèp la signatura."
 
-#: shell/src/properties_signatures.rs:298
-msgid "Certificate Issuer's Organization"
-msgstr "Organizacion de l’emetor del certificat"
+#~ msgid "Signature could not be decoded."
+#~ msgstr "Se podiá pas descodar la signatura."
 
-#: shell/src/properties_signatures.rs:309
-msgid "Certificate's Issuance Time"
-msgstr "Data d’emission del certificat"
+#~ msgid "Signature verification error."
+#~ msgstr "Error de verificacion de la signatura."
 
-#: shell/src/properties_signatures.rs:321
-msgid "Certificate's Expiration Time"
-msgstr "Data d’expiracion del certificat"
+#~ msgid "Signed with a certificate issued by trusted issuer."
+#~ msgstr "Signat amb un certificat per un emitor fisable."
 
-#: shell/src/properties_signatures.rs:403
-msgid "Hide Details…"
-msgstr "Amagar los detalhs…"
+#~ msgid "Signed with a certificate issued by untrusted issuer."
+#~ msgstr "Signat amb un certificat per un emitor pas fisable."
+
+#~ msgid "Signed with a certificate issued by unknown issuer."
+#~ msgstr "Signat amb un certificat per un emitor desconegut."
+
+#~ msgid "Signed with revoked certificate."
+#~ msgstr "Signat amb un certificat revocat."
+
+#~ msgid "Signed with expired certificate."
+#~ msgstr "Signat amb un certificat expirat."
+
+#~ msgid "Certificate verification error."
+#~ msgstr "Error de verificacion del certificat."
+
+#~ msgid "Certificate has not been verified."
+#~ msgstr "Lo certificat es pas estat verificat."
+
+#~ msgid "Organization"
+#~ msgstr "Organizacion"
+
+#~ msgid "Date and Time"
+#~ msgstr "Data e ora"
+
+#~ msgid "Certificate Issuer"
+#~ msgstr "Emetor del certificat"
+
+#~ msgid "Certificate Issuer's Email"
+#~ msgstr "Adreça electronica de l’emetor del certificat"
+
+#~ msgid "Certificate Issuer's Organization"
+#~ msgstr "Organizacion de l’emetor del certificat"
+
+#~ msgid "Certificate's Issuance Time"
+#~ msgstr "Data d’emission del certificat"
+
+#~ msgid "Certificate's Expiration Time"
+#~ msgstr "Data d’expiracion del certificat"
 
 #~ msgctxt "shortcut window"
 #~ msgid "Opening, Closing, Saving and Printing"
@@ -2000,11 +2109,6 @@ msgstr "Amagar los detalhs…"
 #~ msgid "_Apply"
 #~ msgstr "_Aplicar"
 
-#~ msgid "{} pending job in queue"
-#~ msgid_plural "{} pending jobs in queue"
-#~ msgstr[0] "{} prètzfach en espèra dins la fila"
-#~ msgstr[1] "{} prètzfaches en espèra dins la fila"
-
 #~ msgid "_Highlight Selected Text"
 #~ msgstr "_Metre en susbrilhança lo tèxte seleccionat"
 
@@ -2022,9 +2126,6 @@ msgstr "Amagar los detalhs…"
 
 #~ msgid "Unknown issuer"
 #~ msgstr "Emissor desconegut"
-
-#~ msgid "Revoked"
-#~ msgstr "Revocada"
 
 #~ msgid "Expired"
 #~ msgstr "Expirada"
@@ -2171,9 +2272,6 @@ msgstr "Amagar los detalhs…"
 #~ msgid "Unable to open document “%s”."
 #~ msgstr "Impossible de dobrir lo document « %s »."
 
-#~ msgid "Document"
-#~ msgstr "Document"
-
 #~ msgid "Page %d"
 #~ msgstr "Page %d"
 
@@ -2212,9 +2310,6 @@ msgstr "Amagar los detalhs…"
 
 #~ msgid "Initial window state:"
 #~ msgstr "Estat inicial de la fenèstra :"
-
-#~ msgid "Close"
-#~ msgstr "Tampar"
 
 #~ msgid "The word or phrase to find in the document."
 #~ msgstr "Lo mot o la frasa de recercar dins lo document."
@@ -2438,10 +2533,6 @@ msgstr "Amagar los detalhs…"
 #~ msgstr "Bascular pagina imparas a esquèrra"
 
 #~ msgctxt "shortcut window"
-#~ msgid "Document properties"
-#~ msgstr "Proprietats del document %s"
-
-#~ msgctxt "shortcut window"
 #~ msgid "Add a post-it like note"
 #~ msgstr "Apondre una nòta"
 
@@ -2652,9 +2743,6 @@ msgstr "Amagar los detalhs…"
 
 #~ msgid "Substituting with"
 #~ msgstr "Substitucion per"
-
-#~ msgid "Print settings file"
-#~ msgstr "Imprimir lo fichièr de paramètres"
 
 #~ msgid "Make the current document fill the window"
 #~ msgstr "Ajusta lo document actual a la talha de la fenèstra"

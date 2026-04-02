@@ -23,14 +23,18 @@ gettext-rs.workspace = true
 lru = "0.16"
 futures = "0.3"
 git-version = "0.3"
+formatx = "0.2"
+ink-stroke-modeler-rs = { version = "0.1" }
+geo = { version = "0.30", default-features = false }
+geo-types = { version = "0.7", default-features = false }
 
 [dependencies.oo7]
-version = "0.4"
+version = "0.6"
 default-features = false
 features = ["async-std", "native_crypto"]
 optional = true
 
 [dependencies.adw]
 package = "libadwaita"
-version = "0.8"
+version = "0.9"
 features = ["v1_7"]

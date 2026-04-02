@@ -20,8 +20,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: evince\n"
 "Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/papers/issues/\n"
-"POT-Creation-Date: 2025-10-26 17:26+0000\n"
-"PO-Revision-Date: 2025-10-27 09:26+0100\n"
+"POT-Creation-Date: 2026-02-01 21:56+0000\n"
+"PO-Revision-Date: 2026-02-08 00:54+0100\n"
 "Last-Translator: Daniel Rusek <mail@asciiwolf.com>\n"
 "Language-Team: čeština <gnome-cs-list@gnome.org>\n"
 "Language: cs\n"
@@ -29,15 +29,15 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
-"X-Generator: Poedit 3.7\n"
+"X-Generator: Poedit 3.8\n"
 "X-Poedit-SourceCharset: utf-8\n"
 
 #. Manually set name and icon
 #: data/org.gnome.Papers.desktop.in.in:2
 #: data/org.gnome.Papers.metainfo.xml.in.in:9
-#: shell/resources/pps-document-view.blp:85
+#: shell/resources/pps-document-view.blp:87
 #: shell/resources/pps-loader-view.blp:10 shell/src/application.rs:47
-#: shell/src/application.rs:359
+#: shell/src/application.rs:396
 msgid "Document Viewer"
 msgstr "Prohlížeč dokumentů"
 
@@ -247,14 +247,14 @@ msgstr "Přidává podporu pro čtení dokumentů PDF"
 #. translators: this is the document security state
 #: libdocument/backend/pdf/pps-poppler.c:737
 #: libdocument/backend/pdf/pps-poppler.c:743
-#: nautilus/pps-nautilus-extension.c:100 shell/src/properties_general.rs:336
+#: nautilus/pps-nautilus-extension.c:93 shell/src/properties_general.rs:336
 msgid "Yes"
 msgstr "Ano"
 
 #. translators: this is the document security state
 #: libdocument/backend/pdf/pps-poppler.c:740
 #: libdocument/backend/pdf/pps-poppler.c:743
-#: nautilus/pps-nautilus-extension.c:102 shell/src/properties_general.rs:337
+#: nautilus/pps-nautilus-extension.c:95 shell/src/properties_general.rs:337
 msgid "No"
 msgstr "Ne"
 
@@ -485,7 +485,6 @@ msgid "This work is in the Public Domain"
 msgstr "Toto je volné dílo (Public Domain)"
 
 #: libview/context/pps-attachment-context.c:350
-#: shell/src/document_view/actions.rs:1042
 msgid "Save Attachment"
 msgid_plural "Save Attachments"
 msgstr[0] "Uložit přílohu"
@@ -498,6 +497,7 @@ msgid "Page %s"
 msgstr "Stránka %s"
 
 #: libview/pps-annotation-window.c:237
+#: shell/resources/pps-sidebar-annotations.blp:60
 msgid "Edit Note"
 msgstr "Upravit poznámku"
 
@@ -555,8 +555,8 @@ msgstr "Snažíte se vytisknout výběr, který nezahrnuje žádné stránky"
 
 #. show close if the certificate is null, or if no cert is found
 #: libview/pps-print-operation.c:1336 previewer/pps-previewer-window.blp:81
-#: shell/resources/pps-document-view.blp:565 shell/resources/pps-window.blp:138
-#: shell/src/document_view/io.rs:602
+#: shell/resources/pps-document-view.blp:788 shell/resources/pps-window.blp:138
+#: shell/src/document_view/io.rs:617
 msgid "_Close"
 msgstr "_Zavřít"
 
@@ -638,51 +638,51 @@ msgstr "Když je zapnuto, bude okolo každé stránky vykreslené ohraničení."
 msgid "Page Handling"
 msgstr "Nastavení stránky"
 
-#: libview/pps-view.c:2110
+#: libview/pps-view.c:2111
 msgid "Go to first page"
 msgstr "Přejít na první stránku"
 
-#: libview/pps-view.c:2112
+#: libview/pps-view.c:2113
 msgid "Go to previous page"
 msgstr "Přejít na předchozí stránku"
 
-#: libview/pps-view.c:2114
+#: libview/pps-view.c:2115
 msgid "Go to next page"
 msgstr "Přejít na následující stránku"
 
-#: libview/pps-view.c:2116
+#: libview/pps-view.c:2117
 msgid "Go to last page"
 msgstr "Přejít na poslední stránku"
 
-#: libview/pps-view.c:2118
+#: libview/pps-view.c:2119
 msgid "Go to page"
 msgstr "Přejít na stránku"
 
-#: libview/pps-view.c:2120
+#: libview/pps-view.c:2121
 msgid "Find"
 msgstr "Najít"
 
-#: libview/pps-view.c:2149
+#: libview/pps-view.c:2150
 #, c-format
 msgid "Go to page %s"
 msgstr "Přejít na stránku %s"
 
-#: libview/pps-view.c:2155
+#: libview/pps-view.c:2156
 #, c-format
 msgid "Go to %s on file “%s”"
 msgstr "Přejít na %s v souboru „%s“"
 
-#: libview/pps-view.c:2158
+#: libview/pps-view.c:2159
 #, c-format
 msgid "Go to file “%s”"
 msgstr "Přejít na soubor “%s”"
 
-#: libview/pps-view.c:2166
+#: libview/pps-view.c:2167
 #, c-format
 msgid "Launch %s"
 msgstr "Spustit %s"
 
-#: libview/pps-view.c:2173
+#: libview/pps-view.c:2174
 #, c-format
 msgid "Reset form"
 msgstr "Čistý formulář"
@@ -750,7 +750,6 @@ msgid "GNOME Document Previewer"
 msgstr "Náhled dokumentů GNOME"
 
 #: previewer/pps-previewer-window.c:171 previewer/pps-previewer-window.c:494
-#: shell/src/application.rs:72
 msgid "Papers Document Viewer"
 msgstr "Prohlížeč dokumentů Papers"
 
@@ -759,8 +758,8 @@ msgstr "Prohlížeč dokumentů Papers"
 msgid "The selected printer “%s” could not be found"
 msgstr "Vybraná tiskárna „%s“ nebyla nalezena"
 
-#: previewer/pps-previewer-window.c:472 shell/src/document_view/io.rs:201
-#: shell/src/document_view/io.rs:202
+#: previewer/pps-previewer-window.c:472 shell/src/document_view/io.rs:205
+#: shell/src/document_view/io.rs:206
 msgid "Papers"
 msgstr "Papers"
 
@@ -773,7 +772,7 @@ msgid "Next Page"
 msgstr "Následující stránka"
 
 #: previewer/pps-previewer-window.blp:31
-#: shell/resources/pps-document-view.blp:210
+#: shell/resources/pps-document-view.blp:212
 msgid "Page Count"
 msgstr "Počet stránek"
 
@@ -786,7 +785,7 @@ msgid "Print This Document"
 msgstr "Vytisknout tento dokument"
 
 #: previewer/pps-previewer-window.blp:48
-#: shell/resources/pps-document-view.blp:287
+#: shell/resources/pps-document-view.blp:292
 msgid "Zoom Out"
 msgstr "Oddálit"
 
@@ -795,21 +794,21 @@ msgid "Normal Size"
 msgstr "Normální velikost"
 
 #: previewer/pps-previewer-window.blp:62
-#: shell/resources/pps-document-view.blp:275
+#: shell/resources/pps-document-view.blp:279
 msgid "Zoom In"
 msgstr "Přiblížit"
 
-#: previewer/pps-previewer-window.blp:78 shell/src/document_view/print.rs:110
+#: previewer/pps-previewer-window.blp:78 shell/src/document_view/print.rs:114
 msgid "Failed to Print Document"
 msgstr "Nepodařilo se vytisknout dokument"
 
-#: nautilus/pps-nautilus-extension.c:104
+#: nautilus/pps-nautilus-extension.c:97
 #: shell/resources/pps-annotation-properties-dialog.blp:60
 #: shell/src/properties_general.rs:338
 msgid "Unknown"
 msgstr "Neznámo"
 
-#: nautilus/pps-nautilus-extension.c:149
+#: nautilus/pps-nautilus-extension.c:138
 msgid "Document Properties"
 msgstr "Vlastnosti dokumentu"
 
@@ -936,6 +935,7 @@ msgid "_Markup Type"
 msgstr "Typ _označení"
 
 #: shell/resources/pps-annotation-properties-dialog.blp:75
+#: shell/resources/pps-document-view.blp:487
 msgid "Highlight"
 msgstr "zvýraznění"
 
@@ -964,60 +964,95 @@ msgid "Pop up note while scrolling the document"
 msgstr "Vyskakovací poznámka při posouvání dokumentu"
 
 #. Translators: Translators: This is an action (a verb in English) that opens the sidebar to start a search
-#: shell/resources/pps-document-view.blp:76
+#: shell/resources/pps-document-view.blp:78
 msgid "Search"
 msgstr "Hledat"
 
-#: shell/resources/pps-document-view.blp:91 shell/resources/pps-window.blp:35
+#: shell/resources/pps-document-view.blp:93 shell/resources/pps-window.blp:35
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
 
-#: shell/resources/pps-document-view.blp:110
+#: shell/resources/pps-document-view.blp:112
 msgid "Thumbnails"
 msgstr "Náhledy"
 
 # https://bugzilla.gnome.org/show_bug.cgi?id=732547
-#: shell/resources/pps-document-view.blp:121
+#: shell/resources/pps-document-view.blp:123
 msgid "Outline"
 msgstr "Obsah"
 
-#: shell/resources/pps-document-view.blp:133
+#: shell/resources/pps-document-view.blp:135
 msgid "Annotations"
 msgstr "Poznámky"
 
-#: shell/resources/pps-document-view.blp:151
+#: shell/resources/pps-document-view.blp:153
 msgid "Attachments"
 msgstr "Přílohy"
 
-#: shell/resources/pps-document-view.blp:167
+#: shell/resources/pps-document-view.blp:169
 msgid "Layers"
 msgstr "Vrstvy"
 
-#: shell/resources/pps-document-view.blp:197
+#: shell/resources/pps-document-view.blp:199
 msgid "Toggle Sidebar"
 msgstr "Zobrazit/skrýt postranní panel"
 
-#: shell/resources/pps-document-view.blp:203
+#: shell/resources/pps-document-view.blp:205
 msgid "Document Menu"
 msgstr "Nabídka dokumentu"
 
-#: shell/resources/pps-document-view.blp:223 shell/src/document_view/io.rs:265
+#: shell/resources/pps-document-view.blp:225
 msgid "Document has been digitally signed."
 msgstr "Dokument byl digitálně podepsán."
 
-#: shell/resources/pps-document-view.blp:224
+#: shell/resources/pps-document-view.blp:226
 msgid "View Signature…"
 msgstr "Zobrazit podpis…"
 
-#: shell/resources/pps-document-view.blp:257
+#: shell/resources/pps-document-view.blp:259
 msgid "Fit Automatically"
 msgstr "Přizpůsobit automaticky"
 
-#: shell/resources/pps-document-view.blp:534
+#: shell/resources/pps-document-view.blp:342
+#: shell/resources/pps-document-view.blp:384
+#: shell/resources/pps-document-view.blp:415
+msgid "Choose Color"
+msgstr "Vybrat barvu"
+
+#: shell/resources/pps-document-view.blp:362
+msgid "Font Settings"
+msgstr "Nastavení písma"
+
+#: shell/resources/pps-document-view.blp:430
+msgid "Pencil Size"
+msgstr "Velikost tužky"
+
+#: shell/resources/pps-document-view.blp:457
+msgid "Change Eraser Radius"
+msgstr "Změnit dosah gumy"
+
+#: shell/resources/pps-document-view.blp:475
+msgid "Insert Text"
+msgstr "Vložit text"
+
+#: shell/resources/pps-document-view.blp:481
+msgid "Draw"
+msgstr "Kreslit"
+
+#: shell/resources/pps-document-view.blp:493
+msgid "Erase Annotations"
+msgstr "Vymazat poznámky"
+
+#: shell/resources/pps-document-view.blp:510
+#: shell/src/document_view/actions.rs:1211
+msgid "Edit Document"
+msgstr "Upravit dokument"
+
+#: shell/resources/pps-document-view.blp:757
 msgid "Selection too Small"
 msgstr "Výběr je příliš malý"
 
-#: shell/resources/pps-document-view.blp:535
+#: shell/resources/pps-document-view.blp:758
 msgid ""
 "A signature of this size may be too small to read. If you would like to "
 "create a potentially more readable signature, press `Start over` and draw a "
@@ -1027,19 +1062,19 @@ msgstr ""
 "vytvořit potenciálně čitelnější podpis, stiskněte `Začít znovu` a nakreslete "
 "větší obdélník."
 
-#: shell/resources/pps-document-view.blp:542
+#: shell/resources/pps-document-view.blp:765
 msgid "Start _Over"
 msgstr "Začít zn_ovu"
 
-#: shell/resources/pps-document-view.blp:543
+#: shell/resources/pps-document-view.blp:766
 msgid "_Sign"
 msgstr "Podep_sat"
 
-#: shell/resources/pps-document-view.blp:550
+#: shell/resources/pps-document-view.blp:773
 msgid "Abort Printing?"
 msgstr "Přerušit tisk?"
 
-#: shell/resources/pps-document-view.blp:551
+#: shell/resources/pps-document-view.blp:774
 msgid ""
 "There is one or more active print jobs. If the window is closed, pending "
 "print jobs will not be printed."
@@ -1047,164 +1082,245 @@ msgstr ""
 "Existuje jedna nebo více aktivních tiskových úloh. Pokud je okno zavřené, "
 "čekající tiskové úlohy nebudou vytištěny."
 
-#: shell/resources/pps-document-view.blp:555
+#: shell/resources/pps-document-view.blp:778
 msgid "Abort _Print and Close"
 msgstr "Přerušit _tisk a zavřít"
 
-#: shell/resources/pps-document-view.blp:556 shell/src/document_view.rs:726
-#: shell/src/document_view/io.rs:486 shell/src/document_view/io.rs:530
-#: shell/src/document_view/io.rs:714
+#: shell/resources/pps-document-view.blp:779 shell/src/document_view.rs:794
+#: shell/src/document_view/io.rs:490 shell/src/document_view/io.rs:538
+#: shell/src/document_view/io.rs:730
 msgid "_Cancel"
 msgstr "_Zrušit"
 
-#: shell/resources/pps-document-view.blp:557
+#: shell/resources/pps-document-view.blp:780
 msgid "Close _After Printing"
 msgstr "Zavřít _po vytištění"
 
-#: shell/resources/pps-document-view.blp:572
+#: shell/resources/pps-document-view.blp:795
 msgid "Open…"
 msgstr "Otevřít…"
 
-#: shell/resources/pps-document-view.blp:579
+#: shell/resources/pps-document-view.blp:802
 msgid "Ni_ght Mode"
 msgstr "_Noční režim"
 
-#: shell/resources/pps-document-view.blp:586 shell/resources/pps-window.blp:145
+#: shell/resources/pps-document-view.blp:809 shell/resources/pps-window.blp:145
 msgid "_Keyboard Shortcuts"
 msgstr "_Klávesové zkratky"
 
-#: shell/resources/pps-document-view.blp:591 shell/resources/pps-window.blp:150
+#: shell/resources/pps-document-view.blp:814 shell/resources/pps-window.blp:150
 msgid "_Help"
 msgstr "_Nápověda"
 
-#: shell/resources/pps-document-view.blp:596 shell/resources/pps-window.blp:155
+#: shell/resources/pps-document-view.blp:819 shell/resources/pps-window.blp:155
 msgid "_About Document Viewer"
 msgstr "O _aplikaci Prohlížeč dokumentů"
 
-#: shell/resources/pps-document-view.blp:605
+#: shell/resources/pps-document-view.blp:828
 msgid "_Print…"
 msgstr "_Tisk…"
 
-#: shell/resources/pps-document-view.blp:610
+#: shell/resources/pps-document-view.blp:833
 msgid "Fullscreen"
 msgstr "Celá obrazovka"
 
-#: shell/resources/pps-document-view.blp:615
+#: shell/resources/pps-document-view.blp:838
 msgid "Present as Slideshow"
 msgstr "Promítnout jako prezentaci"
 
-#: shell/resources/pps-document-view.blp:622
+#: shell/resources/pps-document-view.blp:845
 msgid "Sign D_igitally…"
 msgstr "D_igitálně podepsat…"
 
-#: shell/resources/pps-document-view.blp:629
+#: shell/resources/pps-document-view.blp:852
 msgid "Open a C_opy"
 msgstr "Otevřít k_opii"
 
-#: shell/resources/pps-document-view.blp:634
+#: shell/resources/pps-document-view.blp:857
 #: shell/src/properties_general.rs:137
 msgid "Open With…"
 msgstr "Otevřít pomocí…"
 
-#: shell/resources/pps-document-view.blp:639
+#: shell/resources/pps-document-view.blp:862
 msgid "_Save As…"
 msgstr "_Uložit jako…"
 
-#: shell/resources/pps-document-view.blp:646
+#: shell/resources/pps-document-view.blp:869
 msgid "_Continuous"
 msgstr "_Souvislý"
 
-#: shell/resources/pps-document-view.blp:651
+#: shell/resources/pps-document-view.blp:874
 msgid "_Dual"
 msgstr "_Dvojstrana"
 
-#: shell/resources/pps-document-view.blp:656
+#: shell/resources/pps-document-view.blp:879
 msgid "_Odd Pages Left"
 msgstr "_Liché stránky vlevo"
 
-#: shell/resources/pps-document-view.blp:661
+#: shell/resources/pps-document-view.blp:884
 msgid "Right to Left Document"
 msgstr "Dokument zprava doleva"
 
-#: shell/resources/pps-document-view.blp:668
+#: shell/resources/pps-document-view.blp:891
 msgid "Ro_tate ⤵"
 msgstr "O_točit ⤵"
 
-#: shell/resources/pps-document-view.blp:675
+#: shell/resources/pps-document-view.blp:898
 msgid "Document Prop_erties"
 msgstr "Vlastnosti dokum_entu"
 
+#: shell/resources/pps-document-view.blp:951
+#: shell/resources/pps-document-view.blp:1259
+msgid "Black"
+msgstr "černá"
+
+#: shell/resources/pps-document-view.blp:963
+#: shell/resources/pps-document-view.blp:1050
+#: shell/resources/pps-document-view.blp:1199
+msgid "Orange"
+msgstr "oranžová"
+
+#: shell/resources/pps-document-view.blp:975
+#: shell/resources/pps-document-view.blp:1063
+#: shell/resources/pps-document-view.blp:1211
+#| msgid "Revoked"
+msgid "Red"
+msgstr "červená"
+
+#: shell/resources/pps-document-view.blp:987
+#: shell/resources/pps-document-view.blp:1076
+#: shell/resources/pps-document-view.blp:1223
+msgid "Purple"
+msgstr "fialová"
+
+#: shell/resources/pps-document-view.blp:999
+#: shell/resources/pps-document-view.blp:1089
+#: shell/resources/pps-document-view.blp:1235
+msgid "Blue"
+msgstr "modrá"
+
+#: shell/resources/pps-document-view.blp:1011
+#: shell/resources/pps-document-view.blp:1102
+#: shell/resources/pps-document-view.blp:1247
+msgid "Green"
+msgstr "zelená"
+
+#: shell/resources/pps-document-view.blp:1037
+#: shell/resources/pps-document-view.blp:1187
+msgid "Yellow"
+msgstr "žlutá"
+
+#: shell/resources/pps-document-view.blp:1124
+#: shell/resources/pps-document-view.blp:1281
+#: shell/resources/pps-document-view.blp:1340
+msgid "Thin"
+msgstr "tenká"
+
+#: shell/resources/pps-document-view.blp:1136
+#: shell/resources/pps-document-view.blp:1294
+#: shell/resources/pps-document-view.blp:1352
+msgid "Medium"
+msgstr "střední"
+
+#: shell/resources/pps-document-view.blp:1148
+#: shell/resources/pps-document-view.blp:1306
+#: shell/resources/pps-document-view.blp:1364
+msgid "Thick"
+msgstr "tlustá"
+
+#: shell/resources/pps-document-view.blp:1160
+#: shell/resources/pps-document-view.blp:1318
+#: shell/resources/pps-document-view.blp:1376
+msgid "Very Thick"
+msgstr "velmi tlustá"
+
+#: shell/resources/pps-document-view.blp:1389
+msgid "Erase Ink"
+msgstr "Vymazat inkoust"
+
+#: shell/resources/pps-document-view.blp:1395
+msgid "Erase Whole Strokes"
+msgstr "Vymazat celé tahy"
+
 #. Translators: As a noun, this is describing the type of text marking annotation, as are squiggly, strikethrough, and underline. An adjective could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:713
+#: shell/resources/pps-document-view.blp:1434
 msgid "Highlight (h)"
 msgstr "zvýraznění (h)"
 
 #. Translators: As a noun or adjective, this is describing the type of text marking annotation, as are highlight, squiggly, and underline. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:729
+#: shell/resources/pps-document-view.blp:1450
 msgid "Strikethrough (k)"
 msgstr "přeškrtnutí (k)"
 
 #. Translators: As a noun, this is describing the type of text marking annotation, as are highlight, squiggly, and strikethrough. An adjective could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:745
+#: shell/resources/pps-document-view.blp:1466
 msgid "Underline (u)"
 msgstr "podtržení (u)"
 
 #. Translators: As an adjective, this is describing the type of text marking annotation, as are highlight, strikethrough, and underline. A noun could also make sense as a translation. The letter in parenthesis marks the keyboard shortcut and should not be translated.
-#: shell/resources/pps-document-view.blp:761
+#: shell/resources/pps-document-view.blp:1482
 msgid "Squiggly (q)"
 msgstr "vlnovka (q)"
 
-#: shell/resources/pps-document-view.blp:852
+#: shell/resources/pps-document-view.blp:1573
 msgid "_Open Link"
 msgstr "_Otevřít odkaz"
 
-#: shell/resources/pps-document-view.blp:858
+#: shell/resources/pps-document-view.blp:1579
+msgid "Send an Email"
+msgstr "Odeslat e-mail"
+
+#: shell/resources/pps-document-view.blp:1585
 msgid "_Copy Link Address"
 msgstr "_Kopírovat adresu odkazu"
 
-#: shell/resources/pps-document-view.blp:864
+#: shell/resources/pps-document-view.blp:1591
+msgid "Copy Email Address"
+msgstr "Kopírovat e-mailovou adresu"
+
+#: shell/resources/pps-document-view.blp:1597
 msgid "_Go To"
 msgstr "_Přejít na"
 
-#: shell/resources/pps-document-view.blp:870
+#: shell/resources/pps-document-view.blp:1603
 msgid "Open in New _Window"
 msgstr "Otevřít v novém _okně"
 
-#: shell/resources/pps-document-view.blp:878
+#: shell/resources/pps-document-view.blp:1611
 msgid "_Copy"
 msgstr "_Kopírovat"
 
-#: shell/resources/pps-document-view.blp:883
+#: shell/resources/pps-document-view.blp:1616
 msgid "Select _All"
 msgstr "Vy_brat vše"
 
-#: shell/resources/pps-document-view.blp:890
+#: shell/resources/pps-document-view.blp:1623
 msgid "_Save Image As…"
 msgstr "_Uložit obrázek jako…"
 
-#: shell/resources/pps-document-view.blp:896
+#: shell/resources/pps-document-view.blp:1629
 msgid "Copy _Image"
 msgstr "Kopí_rovat obrázek"
 
-#: shell/resources/pps-document-view.blp:904
-#: shell/resources/pps-sidebar-annotations.blp:72
+#: shell/resources/pps-document-view.blp:1637
+#: shell/resources/pps-sidebar-annotations.blp:78
 msgid "_Open Attachment"
 msgstr "_Otevřít přílohu"
 
-#: shell/resources/pps-document-view.blp:910
-#: shell/resources/pps-sidebar-annotations.blp:78
+#: shell/resources/pps-document-view.blp:1643
+#: shell/resources/pps-sidebar-annotations.blp:84
 msgid "_Save Attachment As…"
 msgstr "_Uložit přílohu jako…"
 
-#: shell/resources/pps-document-view.blp:920
+#: shell/resources/pps-document-view.blp:1653
 msgid "Annotation _Properties…"
 msgstr "Vlastnosti _poznámky…"
 
-#: shell/resources/pps-document-view.blp:926
+#: shell/resources/pps-document-view.blp:1659
 msgid "R_emove Annotation"
 msgstr "O_dstranit poznámku"
 
-#: shell/resources/pps-document-view.blp:934
+#: shell/resources/pps-document-view.blp:1667
 msgid "_Add Text Annotation"
 msgstr "Op_atřit textovou poznámkou"
 
@@ -1228,13 +1344,13 @@ msgstr "Zde se zobrazí výsledky hledání"
 msgid "Loading Document"
 msgstr "Načítání dokumentu"
 
-#: shell/resources/pps-loader-view.blp:48 shell/src/document_view/print.rs:49
+#: shell/resources/pps-loader-view.blp:48 shell/src/document_view/print.rs:50
 msgid "C_ancel"
 msgstr "_Zrušit"
 
 #: shell/resources/pps-password-dialog.blp:5
 #: shell/resources/pps-password-view.blp:11
-#: shell/resources/pps-password-view.blp:17 shell/src/document_view/io.rs:707
+#: shell/resources/pps-password-view.blp:17 shell/src/document_view/io.rs:723
 msgid "Password Required"
 msgstr "Je vyžadováno heslo"
 
@@ -1657,11 +1773,11 @@ msgstr "Bílá obrazovka"
 msgid "No Annotations"
 msgstr "Žádné poznámky"
 
-#: shell/resources/pps-sidebar-annotations.blp:60
+#: shell/resources/pps-sidebar-annotations.blp:66
 msgid "Annotation Properties"
 msgstr "Vlastnosti poznámky"
 
-#: shell/resources/pps-sidebar-annotations.blp:66
+#: shell/resources/pps-sidebar-annotations.blp:72
 msgid "Remove Annotation"
 msgstr "Odstranit poznámku"
 
@@ -1724,51 +1840,51 @@ msgstr ""
 "Adam Matoušek <adydas95@gmail.com>\n"
 "Daniel Rusek <mail@asciiwolf.com>"
 
-#: shell/src/application.rs:366
+#: shell/src/application.rs:403
 msgid "The page label of the document to display."
 msgstr "Popisek stránky dokumentu, která se má zobrazit."
 
-#: shell/src/application.rs:367
+#: shell/src/application.rs:404
 msgid "PAGE"
 msgstr "STRÁNKA"
 
-#: shell/src/application.rs:375
+#: shell/src/application.rs:412
 msgid "The page number of the document to display."
 msgstr "Číslo stránky dokumentu, která se má zobrazit."
 
-#: shell/src/application.rs:376
+#: shell/src/application.rs:413
 msgid "NUMBER"
 msgstr "ČÍSLO"
 
-#: shell/src/application.rs:384
+#: shell/src/application.rs:421
 msgid "Named destination to display."
 msgstr "Pojmenované umístění k zobrazení."
 
-#: shell/src/application.rs:385
+#: shell/src/application.rs:422
 msgid "DEST"
 msgstr "MÍSTO"
 
-#: shell/src/application.rs:393
+#: shell/src/application.rs:430
 msgid "Run papers in fullscreen mode."
 msgstr "Spustit Papers v celoobrazovkovém režimu."
 
-#: shell/src/application.rs:402
+#: shell/src/application.rs:439
 msgid "Run papers in presentation mode."
 msgstr "Spustit Papers v prezentačním režimu."
 
-#: shell/src/application.rs:411
+#: shell/src/application.rs:448
 msgid "Show the version of the program."
 msgstr "Zobrazit verzi programu."
 
-#: shell/src/application.rs:421
+#: shell/src/application.rs:458
 msgid "[FILE…]"
 msgstr "[SOUBOR…]"
 
-#: shell/src/document_view.rs:300
+#: shell/src/document_view.rs:354
 msgid "View Details"
 msgstr "Zobrazit podrobnosti"
 
-#: shell/src/document_view.rs:705
+#: shell/src/document_view.rs:773
 msgid ""
 "Document contains new or modified annotations and form fields that have been "
 "filled out."
@@ -1776,87 +1892,77 @@ msgstr ""
 "Dokument obsahuje nové nebo upravené poznámky a pole formuláře, která byla "
 "vyplněna."
 
-#: shell/src/document_view.rs:706
+#: shell/src/document_view.rs:774
 msgid "Document contains form fields that have been filled out."
 msgstr "Dokument obsahuje pole, která byla vyplněna."
 
-#: shell/src/document_view.rs:707
+#: shell/src/document_view.rs:775
 msgid "Document contains new or modified annotations."
 msgstr "Dokument obsahuje nové nebo změněné poznámky."
 
-#: shell/src/document_view.rs:715
+#: shell/src/document_view.rs:783
 msgid "If you don’t save a copy, changes will be permanently lost."
 msgstr "Pokud neuložíte kopii, budou změny nenávratně ztraceny."
 
-#: shell/src/document_view.rs:716
+#: shell/src/document_view.rs:784
 msgid "Save Changes to a Copy?"
 msgstr "Uložit změny do kopie?"
 
-#: shell/src/document_view.rs:725
+#: shell/src/document_view.rs:793
 msgid "Close _Without Saving"
 msgstr "Zavřít _bez uložení"
 
-#: shell/src/document_view.rs:727
+#: shell/src/document_view.rs:795
 msgid "_Save a Copy"
 msgstr "Uložit _kopii"
 
-#: shell/src/document_view/actions.rs:844
+#: shell/src/document_view/actions.rs:1008
 msgid "Save Image"
 msgstr "Uložit obrázek"
 
-#: shell/src/document_view/actions.rs:880
-msgid "Couldn’t find appropriate format to save image"
-msgstr "Nepodařilo se najít vhodný formát pro uložení obrázku"
-
-#: shell/src/document_view/actions.rs:897
-msgid "The image could not be saved."
-msgstr "Nepodařilo se uložit obrázek."
-
-#: shell/src/document_view/actions.rs:969
+#: shell/src/document_view/actions.rs:1133
 msgid "Caret navigation mode is now enabled, press F7 to disable."
 msgstr ""
 "Režim kurzorové navigace je nyní povolen, stisknutím klávesy F7 jej "
 "deaktivujete."
 
-#: shell/src/document_view/actions.rs:971
+#: shell/src/document_view/actions.rs:1135
 msgid "Caret navigation mode is now disabled, press F7 to enable."
 msgstr ""
 "Režim kurzorové navigace je nyní deaktivován, stisknutím klávesy F7 jej "
 "povolíte."
 
-#: shell/src/document_view/actions.rs:1026 shell/src/sidebar_attachments.rs:286
+#: shell/src/document_view/actions.rs:1193
+msgid "Close Menu"
+msgstr "Zavřít nabídku"
+
+#: shell/src/document_view/actions.rs:1270
 msgid "Unable to Open Attachment"
 msgstr "Nepodařilo se otevřít přílohu"
 
-#: shell/src/document_view/actions.rs:1059
-msgid "The attachment could not be saved."
-msgstr "Nepodařilo se uložit přílohu."
+#: shell/src/document_view/actions.rs:1286
+msgctxt "This is an action"
+msgid "Save Attachment"
+msgstr "Uložit přílohu"
 
-#: shell/src/document_view/io.rs:269
-msgid "Digital signature is invalid"
-msgstr "Digitální podpis je neplatný"
-
-#: shell/src/document_view/io.rs:280
+#: shell/src/document_view/io.rs:284
 msgid "The Document Contains No Pages"
 msgstr "Dokument neobsahuje žádné stránky"
 
-#: shell/src/document_view/io.rs:282
+#: shell/src/document_view/io.rs:286
 msgid "The Document Contains Only Empty Pages"
 msgstr "Dokument obsahuje pouze prázdné stránky"
 
-#: shell/src/document_view/io.rs:368 shell/src/document_view/io.rs:446
-msgid "The file could not be saved as “{}”."
-msgstr "Soubor nelze uložit jako „{}“."
-
-#: shell/src/document_view/io.rs:409
+#: shell/src/document_view/io.rs:412
 msgid "Save As…"
 msgstr "Uložení jako…"
 
-#: shell/src/document_view/io.rs:485
+#: shell/src/document_view/io.rs:489
 msgid "Draw a rectangle to insert a signature field"
 msgstr "Nakreslete obdélník pro vložení pole podpisu"
 
-#: shell/src/document_view/io.rs:507
+#: shell/src/document_view/io.rs:512
+#, rust-format
 msgid ""
 "Digitally signed by {}\n"
 "Date: {}"
@@ -1864,75 +1970,86 @@ msgstr ""
 "Digitální podpis od {}\n"
 "Datum: {}"
 
-#: shell/src/document_view/io.rs:523
+#: shell/src/document_view/io.rs:531
 msgid "Certificate Required"
 msgstr "Je vyžadován certifikát"
 
-#: shell/src/document_view/io.rs:526
+#: shell/src/document_view/io.rs:534
 msgid "Select signing certificate"
 msgstr "Vyberte podpisový certifikát"
 
-#: shell/src/document_view/io.rs:527
+#: shell/src/document_view/io.rs:535
 msgid "Select"
 msgstr "Vybrat"
 
-#: shell/src/document_view/io.rs:600
+#: shell/src/document_view/io.rs:615
 msgid "A certificate is required to sign this document"
 msgstr "K podepsání tohoto dokumentu je vyžadován certifikát"
 
-#: shell/src/document_view/io.rs:669
+#: shell/src/document_view/io.rs:684
 msgid "Save Signed File"
 msgstr "Uložit podepsaný soubor"
 
-#: shell/src/document_view/io.rs:699
+#: shell/src/document_view/io.rs:714
+#, rust-format
 msgid "Please enter password for {}"
 msgstr "Zadejte prosím heslo pro {}"
 
-#: shell/src/document_view/io.rs:715
+#: shell/src/document_view/io.rs:731
 msgid "_Login"
 msgstr "Přih_lásit"
 
 #. TRANSLATORS: In the context of "the job {} is being printed"
 #: shell/src/document_view/print.rs:46
+#, rust-format
 msgid "Printing job “{}”"
 msgstr "Tiskne se úloha „{}“"
 
-#: shell/src/document_view/print.rs:83
+#: shell/src/document_view/print.rs:84
 msgid "No pending jobs in queue"
 msgstr "Žádné nevyřízené úlohy ve frontě"
 
-#: shell/src/document_view/signals.rs:226
-msgid "Unable to open external link"
-msgstr "Nepodařilo se otevřít externí odkaz"
+#: shell/src/document_view/print.rs:88
+#, rust-format
+msgid "{} pending job in queue"
+msgid_plural "{} pending jobs in queue"
+msgstr[0] "{} nevyřízená úloha ve frontě"
+msgstr[1] "{} nevyřízené úlohy ve frontě"
+msgstr[2] "{} nevyřízených úloh ve frontě"
 
-#: shell/src/document_view/signals.rs:254
+#: shell/src/document_view/signals.rs:257
+#, rust-format
 msgid ""
 "Security alert: this document has been prevented from opening the file “{}”"
 msgstr ""
 "Bezpečnostní upozornění: tomuto dokumentu bylo zabráněno v otevření souboru "
 "„{}“"
 
-#: shell/src/document_view/signals.rs:433 shell/src/page_selector.rs:77
+#: shell/src/document_view/signals.rs:439 shell/src/page_selector.rs:89
 #: shell/src/sidebar_annotations_row.rs:82
+#, rust-format
 msgid "Page {}"
 msgstr "Stránka {}"
 
 #. Translators: Do NOT translate the content between
 #. '{' and '}' they are variable names. Changing their
 #. order is possible
-#: shell/src/page_selector.rs:230 shell/src/page_selector.rs:258
+#: shell/src/page_selector.rs:242 shell/src/page_selector.rs:269
+#, rust-format
 msgid "({pagenum} of {totalpages})"
 msgstr "({pagenum} z {totalpages})"
 
 #. Translators: the placeholder is the total amount of pages
-#: shell/src/page_selector.rs:238 shell/src/page_selector.rs:268
+#: shell/src/page_selector.rs:249 shell/src/page_selector.rs:278
+#, rust-format
 msgid "of {}"
 msgstr "z {}"
 
-#: shell/src/password_view.rs:145
+#: shell/src/password_view.rs:146
+#, rust-format
 msgid ""
 "The document “{}” is locked and requires a password before it can be opened"
-msgstr "Dokument „%s“ je uzamčen a před otevřením vyžaduje zadání hesla"
+msgstr "Dokument „{}“ je uzamčen a před otevřením vyžaduje zadání hesla"
 
 #: shell/src/properties_general.rs:50
 msgid "Copy to Clipboard"
@@ -1966,90 +2083,87 @@ msgstr "Obsah"
 msgid "Date &amp; Time"
 msgstr "Datum a čas"
 
-#: shell/src/properties_signatures.rs:138
-#: shell/src/properties_signatures.rs:146
-msgid "Signed by"
-msgstr "Podpis od"
-
-#: shell/src/properties_signatures.rs:187
-msgid "Signature is valid."
-msgstr "Podpis je platný."
-
-#: shell/src/properties_signatures.rs:190
-msgid "Signature is invalid."
-msgstr "Podpis je neplatný."
-
-#: shell/src/properties_signatures.rs:194
-msgid "Document has been changed after signing."
-msgstr "Dokument byl po podpisu změněn."
-
-#: shell/src/properties_signatures.rs:198
-msgid "Signature could not be decoded."
-msgstr "Podpis se nepodařilo dekódovat."
-
-#: shell/src/properties_signatures.rs:202
-msgid "Signature verification error."
-msgstr "Chyba ověření podpisu."
-
-#: shell/src/properties_signatures.rs:214
-msgid "Signed with a certificate issued by trusted issuer."
-msgstr "Podepsáno certifikátem vydaným důvěryhodným vydavatelem."
-
-#: shell/src/properties_signatures.rs:220
-msgid "Signed with a certificate issued by untrusted issuer."
-msgstr "Podepsáno certifikátem vydaným nedůvěryhodným vydavatelem."
-
-#: shell/src/properties_signatures.rs:226
-msgid "Signed with a certificate issued by unknown issuer."
-msgstr "Podepsáno certifikátem vydaným neznámým vydavatelem."
-
-#: shell/src/properties_signatures.rs:231
-msgid "Signed with revoked certificate."
-msgstr "Podepsáno odvolaným certifikátem."
-
-#: shell/src/properties_signatures.rs:235
-msgid "Signed with expired certificate."
-msgstr "Podepsáno expirovaným certifikátem."
-
-#: shell/src/properties_signatures.rs:239
-msgid "Certificate verification error."
-msgstr "Chyba ověření certifikátu."
-
-#: shell/src/properties_signatures.rs:243
-msgid "Certificate has not been verified."
-msgstr "Certifikát nebyl ověřen."
-
-#: shell/src/properties_signatures.rs:256
-msgid "Organization"
-msgstr "Organizace"
-
-#: shell/src/properties_signatures.rs:265
-msgid "Date and Time"
-msgstr "Datum a čas"
-
-#: shell/src/properties_signatures.rs:276
-msgid "Certificate Issuer"
-msgstr "Vydavatel certifikátu"
-
-#: shell/src/properties_signatures.rs:287
-msgid "Certificate Issuer's Email"
-msgstr "E-mail vydavatele certifikátu"
-
-#: shell/src/properties_signatures.rs:298
-msgid "Certificate Issuer's Organization"
-msgstr "Organizace vydavatele certifikátu"
-
-#: shell/src/properties_signatures.rs:309
-msgid "Certificate's Issuance Time"
-msgstr "Doba vystavení certifikátu"
-
-#: shell/src/properties_signatures.rs:321
-msgid "Certificate's Expiration Time"
-msgstr "Doba platnosti certifikátu"
-
 #: shell/src/properties_signatures.rs:403
 msgid "Hide Details…"
 msgstr "Skrýt podrobnosti…"
+
+#~ msgid "Couldn’t find appropriate format to save image"
+#~ msgstr "Nepodařilo se najít vhodný formát pro uložení obrázku"
+
+#~ msgid "The image could not be saved."
+#~ msgstr "Nepodařilo se uložit obrázek."
+
+#~ msgid "The attachment could not be saved."
+#~ msgstr "Nepodařilo se uložit přílohu."
+
+#~ msgid "Digital signature is invalid"
+#~ msgstr "Digitální podpis je neplatný"
+
+#~ msgid "The file could not be saved as “{}”."
+#~ msgstr "Soubor nelze uložit jako „{}“."
+
+#~ msgid "Unable to open external link"
+#~ msgstr "Nepodařilo se otevřít externí odkaz"
+
+#~ msgid "Signed by"
+#~ msgstr "Podpis od"
+
+#~ msgid "Signature is valid."
+#~ msgstr "Podpis je platný."
+
+#~ msgid "Signature is invalid."
+#~ msgstr "Podpis je neplatný."
+
+#~ msgid "Document has been changed after signing."
+#~ msgstr "Dokument byl po podpisu změněn."
+
+#~ msgid "Signature could not be decoded."
+#~ msgstr "Podpis se nepodařilo dekódovat."
+
+#~ msgid "Signature verification error."
+#~ msgstr "Chyba ověření podpisu."
+
+#~ msgid "Signed with a certificate issued by trusted issuer."
+#~ msgstr "Podepsáno certifikátem vydaným důvěryhodným vydavatelem."
+
+#~ msgid "Signed with a certificate issued by untrusted issuer."
+#~ msgstr "Podepsáno certifikátem vydaným nedůvěryhodným vydavatelem."
+
+#~ msgid "Signed with a certificate issued by unknown issuer."
+#~ msgstr "Podepsáno certifikátem vydaným neznámým vydavatelem."
+
+#~ msgid "Signed with revoked certificate."
+#~ msgstr "Podepsáno odvolaným certifikátem."
+
+#~ msgid "Signed with expired certificate."
+#~ msgstr "Podepsáno expirovaným certifikátem."
+
+#~ msgid "Certificate verification error."
+#~ msgstr "Chyba ověření certifikátu."
+
+#~ msgid "Certificate has not been verified."
+#~ msgstr "Certifikát nebyl ověřen."
+
+#~ msgid "Organization"
+#~ msgstr "Organizace"
+
+#~ msgid "Date and Time"
+#~ msgstr "Datum a čas"
+
+#~ msgid "Certificate Issuer"
+#~ msgstr "Vydavatel certifikátu"
+
+#~ msgid "Certificate Issuer's Email"
+#~ msgstr "E-mail vydavatele certifikátu"
+
+#~ msgid "Certificate Issuer's Organization"
+#~ msgstr "Organizace vydavatele certifikátu"
+
+#~ msgid "Certificate's Issuance Time"
+#~ msgstr "Doba vystavení certifikátu"
+
+#~ msgid "Certificate's Expiration Time"
+#~ msgstr "Doba platnosti certifikátu"
 
 #~ msgctxt "shortcut window"
 #~ msgid "Opening, Closing, Saving and Printing"
@@ -2100,12 +2214,6 @@ msgstr "Skrýt podrobnosti…"
 #~ msgid "_Apply"
 #~ msgstr "_Použít"
 
-#~ msgid "{} pending job in queue"
-#~ msgid_plural "{} pending jobs in queue"
-#~ msgstr[0] "{} nevyřízená úloha ve frontě"
-#~ msgstr[1] "{} nevyřízené úlohy ve frontě"
-#~ msgstr[2] "{} nevyřízených úloh ve frontě"
-
 #~ msgid "_Highlight Selected Text"
 #~ msgstr "Z_výraznit vybraný text"
 
@@ -2123,9 +2231,6 @@ msgstr "Skrýt podrobnosti…"
 
 #~ msgid "Unknown issuer"
 #~ msgstr "Neznámý vydavatel"
-
-#~ msgid "Revoked"
-#~ msgstr "Odvolán"
 
 #~ msgid "Expired"
 #~ msgstr "Platnost vypršela"
@@ -2322,9 +2427,6 @@ msgstr "Skrýt podrobnosti…"
 
 #~ msgid "Initial window state:"
 #~ msgstr "Počáteční stav okna:"
-
-#~ msgid "Close"
-#~ msgstr "Zavřené"
 
 #~ msgid "Note text"
 #~ msgstr "Poznámka"

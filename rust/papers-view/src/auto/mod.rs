@@ -3,6 +3,9 @@
 // from ../pps-girs
 // DO NOT EDIT
 
+mod annotation_model;
+pub use self::annotation_model::AnnotationModel;
+
 mod annotations_context;
 pub use self::annotations_context::AnnotationsContext;
 
@@ -63,6 +66,9 @@ pub use self::search_result::SearchResult;
 mod undo_context;
 pub use self::undo_context::UndoContext;
 
+mod undo_handler;
+pub use self::undo_handler::UndoHandler;
+
 mod view;
 pub use self::view::View;
 
@@ -73,12 +79,15 @@ mod view_selection;
 pub use self::view_selection::ViewSelection;
 
 mod enums;
+pub use self::enums::AnnotationTool;
 pub use self::enums::JobPriority;
 pub use self::enums::PageLayout;
 pub use self::enums::SizingMode;
 
 mod flags;
 pub use self::flags::AnnotationEditingState;
+
+pub(crate) mod functions;
 
 pub(crate) mod traits {
     pub use super::annotations_context::AnnotationsContextExt;
@@ -96,4 +105,5 @@ pub(crate) mod traits {
     pub use super::job_thumbnail_texture::JobThumbnailTextureExt;
     pub use super::search_context::SearchContextExt;
     pub use super::search_result::SearchResultExt;
+    pub use super::undo_handler::UndoHandlerExt;
 }

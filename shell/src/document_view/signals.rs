@@ -2,6 +2,8 @@ use super::*;
 
 use crate::document_view::enums::AnnotationColor;
 use papers_document::{AnnotationTextMarkupType, DocumentPermissions};
+use papers_view::AnnotationEditingState;
+use papers_view::AnnotationTool;
 
 #[gtk::template_callbacks]
 impl imp::PpsDocumentView {
@@ -20,11 +22,11 @@ impl imp::PpsDocumentView {
         let info = document.info();
         let override_restrictions = self.settings.boolean(GS_OVERRIDE_RESTRICTIONS);
 
-        if let Some(permissions) = info.and_then(|info| info.permissions()) {
-            if !override_restrictions {
-                ok_to_print = permissions.contains(DocumentPermissions::OK_TO_PRINT);
-                ok_to_copy = permissions.contains(DocumentPermissions::OK_TO_COPY);
-            }
+        if let Some(permissions) = info.and_then(|info| info.permissions())
+            && !override_restrictions
+        {
+            ok_to_print = permissions.contains(DocumentPermissions::OK_TO_PRINT);
+            ok_to_copy = permissions.contains(DocumentPermissions::OK_TO_COPY);
         }
 
         if !papers_view::PrintOperation::exists_for_document(&document) {
@@ -55,6 +57,12 @@ impl imp::PpsDocumentView {
     pub(super) fn allow_links_change_zoom_changed(&self, _: &str, settings: &gio::Settings) {
         self.view
             .set_allow_links_change_zoom(settings.boolean("allow-links-change-zoom"));
+    }
+
+    #[template_callback]
+    pub(super) fn annotation_editing_state_changed(&self) {
+        let state = self.model.annotation_editing_state();
+        self.update_edit_toolbar_visibility(state != AnnotationEditingState::NONE);
     }
 
     #[template_callback]
@@ -250,10 +258,13 @@ impl imp::PpsDocumentView {
             .unwrap_or_default();
 
         if !is_pdf {
-            self.warning_message(&gettext_f(
-                "Security alert: this document has been prevented from opening the file “{}”",
-                [filename],
-            ));
+            self.warning_message(
+                &formatx!(
+                    gettext("Security alert: this document has been prevented from opening the file “{}”"),
+                    filename,
+                )
+                .expect("Wrong format in translated string"),
+            );
             return;
         }
 
@@ -325,7 +336,11 @@ impl imp::PpsDocumentView {
                 self.document_action_group.activate_action("save-as", None)
             }
             _ => {
-                glib::g_warning!("", "Unimplemented named action: {}, please post a bug report in Document Viewer Gitlab (https://gitlab.gnome.org/GNOME/papers/issues) with a testcase.", name);
+                glib::g_warning!(
+                    "",
+                    "Unimplemented named action: {}, please post a bug report in Document Viewer Gitlab (https://gitlab.gnome.org/GNOME/papers/issues) with a testcase.",
+                    name
+                );
             }
         }
     }
@@ -430,7 +445,10 @@ impl imp::PpsDocumentView {
                 };
 
                 Some(papers_document::Link::new(
-                    Some(&gettext_f("Page {}", [page_label])),
+                    Some(
+                        &formatx!(gettext("Page {}"), page_label)
+                            .expect("Wrong format in translated string"),
+                    ),
                     &action,
                 ))
             }
@@ -445,6 +463,7 @@ impl imp::PpsDocumentView {
 
     fn view_menu_link_popup(&self, link: Option<papers_document::Link>) {
         let mut show_external = false;
+        let mut show_email = false;
         let mut show_internal = false;
 
         self.link.take();
@@ -455,14 +474,26 @@ impl imp::PpsDocumentView {
             if let Some(action) = link.action() {
                 match action.action_type() {
                     LinkActionType::GotoDest | LinkActionType::GotoRemote => show_internal = true,
-                    LinkActionType::ExternalUri | LinkActionType::Launch => show_external = true,
+                    LinkActionType::ExternalUri | LinkActionType::Launch => {
+                        if let Some(uri) = action.uri() {
+                            if uri.starts_with("mailto:") {
+                                show_email = true;
+                            } else {
+                                show_external = true;
+                            }
+                        } else {
+                            show_external = true;
+                        }
+                    }
                     _ => (),
                 }
             }
         }
 
         self.set_action_enabled("open-link", show_external);
+        self.set_action_enabled("send-email", show_email);
         self.set_action_enabled("copy-link-address", show_external);
+        self.set_action_enabled("copy-email-address", show_email);
         self.set_action_enabled("go-to-link", show_internal);
         self.set_action_enabled("open-link-new-window", show_internal);
     }
@@ -505,6 +536,7 @@ impl imp::PpsDocumentView {
             .unwrap_or_default()
             && annot.is_some();
 
+        self.set_action_enabled("edit-annot", show_annot_props);
         self.set_action_enabled("annot-properties", show_annot_props);
         self.set_action_enabled(
             "annot-textmarkup-type",
@@ -532,7 +564,7 @@ impl imp::PpsDocumentView {
         if let Some(annot) = annot.cloned() {
             let color = AnnotationColor::from(annot.rgba()).to_string();
             self.set_action_state("annot-color", &glib::Variant::from(color.as_str()));
-        };
+        }
         self.set_action_state("annot-textmarkup-type", &glib::Variant::from(markup_type));
     }
 
@@ -656,13 +688,14 @@ impl imp::PpsDocumentView {
         self.set_action_enabled("zoom-in", self.view.can_zoom_in());
         self.set_action_enabled("zoom-out", self.view.can_zoom_out());
 
-        if let Some(metadata) = self.metadata() {
-            if is_free && !self.is_empty() {
-                let zoom = model.scale();
-                let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
+        if let Some(metadata) = self.metadata()
+            && is_free
+            && !self.is_empty()
+        {
+            let zoom = model.scale();
+            let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
 
-                metadata.set_double("zoom", zoom * 72. / dpi);
-            }
+            metadata.set_double("zoom", zoom * 72. / dpi);
         }
     }
 
@@ -868,5 +901,30 @@ impl imp::PpsDocumentView {
         signature.set_left_font_size(font_size as i32);
 
         self.certificate_save_as_dialog();
+    }
+
+    #[template_callback(function, name = "is_pencil")]
+    fn is_pencil(a: i32) -> bool {
+        a == AnnotationTool::Pencil.into_glib()
+    }
+
+    #[template_callback(function, name = "is_highlight")]
+    fn is_highlight(a: i32) -> bool {
+        a == AnnotationTool::Highlight.into_glib()
+    }
+
+    #[template_callback(function, name = "is_eraser")]
+    fn is_eraser(a: i32) -> bool {
+        a == AnnotationTool::Eraser.into_glib()
+    }
+
+    #[template_callback(function, name = "is_text")]
+    fn is_text(a: AnnotationEditingState) -> bool {
+        a == AnnotationEditingState::TEXT
+    }
+
+    #[template_callback(function, name = "not_bool")]
+    fn not_bool(a: bool) -> bool {
+        !a
     }
 }

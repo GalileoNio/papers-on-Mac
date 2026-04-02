@@ -3,6 +3,7 @@ use super::*;
 use crate::document_view::enums::AnnotationColor;
 use gtk::gdk::gdk_pixbuf;
 use papers_document::{AnnotationTextMarkupType, DocumentImages, DocumentSignatures};
+use papers_view::AnnotationTool;
 use papers_view::annotations_context::AddAnnotationData;
 
 fn gdk_pixbuf_format_by_extension(uri: &str) -> Option<gdk_pixbuf::PixbufFormat> {
@@ -449,6 +450,15 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("send-email")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.view.handle_link(obj.link.borrow().as_ref().unwrap());
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("go-to-link")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -486,6 +496,20 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("copy-email-address")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        if let Some(action) = obj.link.borrow().as_ref().and_then(|l| l.action())
+                            && let Some(uri) = action.uri()
+                            && let Some(email) = uri.strip_prefix("mailto:")
+                        {
+                            obj.obj().clipboard().set_text(email);
+                        };
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("copy-image")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -511,6 +535,46 @@ impl imp::PpsDocumentView {
                     move |_, _, _| {
                         if let Some(annot) = obj.annot.borrow().as_ref() {
                             obj.annots_context.remove_annotation(annot);
+
+                            // Show toast notification with undo button
+                            let toast = adw::Toast::builder()
+                                .title(gettext("Annotation deleted"))
+                                .button_label(gettext("_Undo"))
+                                .timeout(7)
+                                .build();
+
+                            toast.connect_button_clicked(glib::clone!(
+                                #[weak]
+                                obj,
+                                move |_| {
+                                    obj.undo_context.undo();
+                                }
+                            ));
+
+                            // Clear the stored reference when toast is dismissed
+                            toast.connect_dismissed(glib::clone!(
+                                #[weak]
+                                obj,
+                                move |_| {
+                                    obj.deletion_toast.replace(None);
+                                }
+                            ));
+
+                            // Store reference to dismiss later if needed
+                            obj.deletion_toast.replace(Some(toast.clone()));
+
+                            obj.toast_overlay.add_toast(toast);
+                        };
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("edit-annot")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        if let Some(annot) = obj.annot.borrow().as_ref() {
+                            obj.view.open_annotation_editor(annot);
                         };
                     }
                 ))
@@ -530,6 +594,102 @@ impl imp::PpsDocumentView {
                     self,
                     move |_, _, _| {
                         obj.cmd_add_text_annotation();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("toggle-edit-mode")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_toggle_edit_mode();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("eraser-radius")
+                .parameter_type(Some(glib::VariantTy::DOUBLE))
+                .state((5.).into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.eraser_radius_popover.popdown();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("pen-stroke")
+                .parameter_type(Some(glib::VariantTy::DOUBLE))
+                .state((1.).into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.pencil_stroke_popover.popdown();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("highlight-stroke")
+                .parameter_type(Some(glib::VariantTy::DOUBLE))
+                .state((5.).into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.highlight_stroke_popover.popdown();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("eraser-mode-objects")
+                // blueprint does not support non-string target, see https://gitlab.gnome.org/GNOME/blueprint-compiler/-/issues/137, so using string instead of bool for now
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state("true".into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        let annotation_model = obj.model.annotation_model().unwrap();
+                        let obj = state.unwrap().get::<String>().unwrap() == "true";
+                        annotation_model.set_property("eraser-objects", obj);
+                        action.set_state(state.unwrap());
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("pen-color")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state("blue".into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_pen_color_state(action, AnnotationTool::Pencil, state.unwrap());
+                        obj.pencil_color_popover.popdown();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("highlight-color")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state("yellow".into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_pen_color_state(action, AnnotationTool::Highlight, state.unwrap());
+                        obj.highlight_color_popover.popdown();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("text-color")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state("blue".into())
+                .change_state(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, action, state| {
+                        obj.cmd_pen_color_state(action, AnnotationTool::Text, state.unwrap());
+                        obj.text_color_popover.popdown();
                     }
                 ))
                 .build(),
@@ -742,6 +902,9 @@ impl imp::PpsDocumentView {
                 .change_action_state("fullscreen", &false.into());
         } else if self.split_view.is_collapsed() && self.split_view.shows_sidebar() {
             self.split_view.set_show_sidebar(false);
+        } else if self.model.annotation_editing_state() != papers_view::AnnotationEditingState::NONE
+        {
+            self.cmd_toggle_edit_mode();
         }
     }
 
@@ -751,10 +914,10 @@ impl imp::PpsDocumentView {
         self.set_annot_textmarkup_icon_color(&rgba);
 
         let annot = self.annot.borrow().clone();
-        if let Some(annot) = annot {
-            if annot.rgba() != rgba {
-                annot.set_rgba(&rgba);
-            }
+        if let Some(annot) = annot
+            && annot.rgba() != rgba
+        {
+            annot.set_rgba(&rgba);
         }
     }
 
@@ -793,12 +956,12 @@ impl imp::PpsDocumentView {
                 );
                 self.annot.replace(annot.as_ref().cloned());
             }
-        } else if let Some(annot) = annot {
-            if let Some(annot) = annot.dynamic_cast_ref::<AnnotationTextMarkup>() {
-                let markup_type = markup_type.expect("no markup_type, but an annot is set");
-                if annot.markup_type() != markup_type {
-                    annot.set_markup_type(markup_type);
-                }
+        } else if let Some(annot) = annot
+            && let Some(annot) = annot.dynamic_cast_ref::<AnnotationTextMarkup>()
+        {
+            let markup_type = markup_type.expect("no markup_type, but an annot is set");
+            if annot.markup_type() != markup_type {
+                annot.set_markup_type(markup_type);
             }
         }
     }
@@ -839,18 +1002,6 @@ impl imp::PpsDocumentView {
         self.save_as();
     }
 
-    fn create_file_from_uri_for_format(uri: &str, format: &gdk_pixbuf::PixbufFormat) -> gio::File {
-        let extensions = format.extensions();
-
-        for ext in extensions.iter() {
-            if uri.ends_with(ext.as_str()) {
-                return gio::File::for_uri(uri);
-            }
-        }
-
-        gio::File::for_uri(&format!("{}.{}", uri, extensions[0]))
-    }
-
     fn cmd_save_image_as(&self) {
         let Some(image) = self.image.borrow().clone() else {
             return;
@@ -882,8 +1033,7 @@ impl imp::PpsDocumentView {
 
                 obj.file_dialog_save_folder(Some(&file), UserDirectory::Pictures);
 
-                let uri = file.uri();
-                let mut format = gdk_pixbuf_format_by_extension(&uri);
+                let mut format = gdk_pixbuf_format_by_extension(&file.uri());
 
                 if format.is_none()
                     && file
@@ -906,8 +1056,6 @@ impl imp::PpsDocumentView {
                     return;
                 };
 
-                let target_file = Self::create_file_from_uri_for_format(&uri, &format);
-
                 let pixbuf = obj
                     .document()
                     .and_dynamic_cast::<DocumentImages>()
@@ -915,9 +1063,19 @@ impl imp::PpsDocumentView {
                     .and_then(|d| d.image(&image))
                     .unwrap();
 
-                if let Err(e) = obj.save_file(&target_file, |target| {
-                    pixbuf.savev(target.path().unwrap(), &format.name().unwrap(), &[])
-                }) {
+                if let Err(e) = pixbuf.save_to_streamv(
+                    &file
+                        .replace(
+                            None,
+                            false,
+                            gio::FileCreateFlags::REPLACE_DESTINATION,
+                            gio::Cancellable::NONE,
+                        )
+                        .unwrap(),
+                    &format.name().unwrap(),
+                    &[],
+                    gio::Cancellable::NONE,
+                ) {
                     obj.error_message(Some(&e), &gettext("The image could not be saved."));
                     return;
                 }
@@ -1039,16 +1197,109 @@ impl imp::PpsDocumentView {
         };
     }
 
+    pub(super) fn update_edit_toolbar_visibility(&self, visible: bool) {
+        if visible {
+            self.draw_revealer.set_reveal_child(true);
+            self.draw_revealer
+                .parent()
+                .unwrap()
+                .add_css_class("expanded");
+            self.draw_button.remove_css_class("circular");
+            self.draw_button.remove_css_class("flat");
+            self.draw_button.set_icon_name("window-close-symbolic");
+            self.draw_button
+                .set_tooltip_text(Some(&gettext("Close Menu")));
+        } else {
+            self.draw_revealer.set_reveal_child(false);
+            self.draw_button.set_icon_name("document-edit-symbolic");
+            self.draw_button.add_css_class("circular");
+            self.draw_button.add_css_class("flat");
+            self.draw_revealer
+                .parent()
+                .unwrap()
+                .remove_css_class("expanded");
+            self.draw_button
+                .set_tooltip_text(Some(&gettext("Edit Document")));
+        }
+    }
+
+    pub fn cmd_toggle_edit_mode(&self) {
+        // Just toggle the state - the notify signal will handle UI updates
+        if self.model.annotation_editing_state() == papers_view::AnnotationEditingState::NONE {
+            if self.model.annotation_model().unwrap().tool() == AnnotationTool::Text {
+                self.model
+                    .set_annotation_editing_state(papers_view::AnnotationEditingState::TEXT);
+            } else {
+                self.model
+                    .set_annotation_editing_state(papers_view::AnnotationEditingState::INK);
+            }
+        } else {
+            self.model
+                .set_annotation_editing_state(papers_view::AnnotationEditingState::NONE);
+        }
+    }
+
+    pub fn cmd_radius_state(&self, action: &gio::SimpleAction, state: &glib::Variant) {
+        let annotation_model = self.model.annotation_model().unwrap();
+        let radius = state.get::<f64>().unwrap();
+
+        match annotation_model.tool() {
+            AnnotationTool::Pencil => annotation_model.set_pen_radius(radius),
+            AnnotationTool::Highlight => annotation_model.set_highlight_radius(radius),
+            AnnotationTool::Eraser => annotation_model.set_eraser_radius(radius),
+            _ => panic!("Unexpected tool"),
+        }
+
+        action.set_state(state);
+    }
+
+    pub fn cmd_pen_color_state(
+        &self,
+        action: &gio::SimpleAction,
+        tool: AnnotationTool,
+        state: &glib::Variant,
+    ) {
+        let annotation_model = self.model.annotation_model().unwrap();
+        let color = state.get::<String>().unwrap();
+        let mut rgba = match color.as_str() {
+            "yellow" => gdk::RGBA::parse("#f5c211").unwrap(),
+            "black" => gdk::RGBA::parse("#000000").unwrap(),
+            "orange" => gdk::RGBA::parse("#ff7800").unwrap(),
+            "red" => gdk::RGBA::parse("#ed333b").unwrap(),
+            "purple" => gdk::RGBA::parse("#c061cb").unwrap(),
+            "blue" => gdk::RGBA::parse("#3584e4").unwrap(),
+            "green" => gdk::RGBA::parse("#33d17a").unwrap(),
+            _ => panic!("Unexpected color"),
+        };
+
+        match tool {
+            AnnotationTool::Pencil => annotation_model.set_pen_color(&rgba),
+            AnnotationTool::Highlight => {
+                rgba.set_alpha(0.7);
+                annotation_model.set_highlight_color(&rgba);
+            }
+            AnnotationTool::Eraser => {
+                // FIXME: should be hidden
+            }
+            AnnotationTool::Text => {
+                annotation_model.set_text_color(&rgba);
+            }
+            _ => panic!("Unexpected tool"),
+        }
+
+        action.set_state(state);
+    }
+
     fn cmd_open_attachment(&self) {
         let Some(attachment) = self.attachment.take() else {
             return;
         };
         let context = self.obj().display().app_launch_context();
 
-        if let Err(e) = attachment.open(&context) {
-            if !e.matches(gtk::DialogError::Dismissed) {
-                self.error_message(Some(&e), &gettext("Unable to Open Attachment"));
-            }
+        if let Err(e) = attachment.open(&context)
+            && !e.matches(gtk::DialogError::Dismissed)
+        {
+            self.error_message(Some(&e), &gettext("Unable to Open Attachment"));
         }
     }
 
@@ -1063,7 +1314,7 @@ impl imp::PpsDocumentView {
         self.reset_progress_cancellable();
 
         let dialog = gtk::FileDialog::builder()
-            .title(gettext("Save Attachment"))
+            .title(pgettext("This is an action", "Save Attachment"))
             .modal(true)
             .build();
 

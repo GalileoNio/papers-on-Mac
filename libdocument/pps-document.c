@@ -46,6 +46,8 @@ struct _PpsDocumentPrivate {
 	gchar **page_labels;
 	PpsPageSize *page_sizes;
 
+	gint n_pages;
+
 	GWeakRef *cached_pages;
 	/* the last page that was requested through pps_document_get_page
 	is saved, it optimizes cases where the same page is repeatedly queried */
@@ -88,13 +90,20 @@ pps_document_finalize (GObject *object)
 {
 	PpsDocument *document = PPS_DOCUMENT (object);
 	PpsDocumentPrivate *priv = GET_PRIVATE (document);
+	gint n_pages = pps_document_get_n_pages (document);
 
 	g_clear_pointer (&priv->uri, g_free);
 	g_clear_pointer (&priv->page_sizes, g_free);
 	g_clear_pointer (&priv->page_labels, g_strfreev);
 
 	g_clear_object (&priv->last_page);
-	g_clear_pointer (&priv->cached_pages, g_free);
+
+	if (priv->cached_pages) {
+		for (int j = 0; j < n_pages; j++) {
+			g_weak_ref_clear (&priv->cached_pages[j]);
+		}
+		g_clear_pointer (&priv->cached_pages, g_free);
+	}
 
 	G_OBJECT_CLASS (pps_document_parent_class)->finalize (object);
 }
@@ -142,6 +151,8 @@ pps_document_init (PpsDocument *document)
 
 	/* Assume all pages are the same size until proven otherwise */
 	priv->uniform = TRUE;
+
+	priv->n_pages = -1;
 }
 
 static void
@@ -353,6 +364,7 @@ pps_document_load (PpsDocument *document,
 	} else {
 		priv->uri = g_strdup (uri);
 		priv->file_size = _pps_document_get_size (uri);
+		priv->n_pages = klass->get_n_pages (document);
 	}
 
 	return retval;
@@ -383,6 +395,7 @@ pps_document_load_fd (PpsDocument *document,
                       GError **error)
 {
 	PpsDocumentClass *klass;
+	PpsDocumentPrivate *priv = GET_PRIVATE (document);
 	struct stat statbuf;
 	int fd_flags;
 
@@ -429,6 +442,8 @@ pps_document_load_fd (PpsDocument *document,
 
 	if (!klass->load_fd (document, fd, error))
 		return FALSE;
+
+	priv->n_pages = klass->get_n_pages (document);
 
 	return TRUE;
 }
@@ -504,14 +519,20 @@ _pps_document_get_size (const char *uri)
 	return size;
 }
 
+/**
+ * pps_document_get_n_pages:
+ * @document: a #PpsDocument
+ *
+ * Returns: the number of pages of the document. This is constant throughout
+ * the lifetime of the document.
+ */
 gint
 pps_document_get_n_pages (PpsDocument *document)
 {
 	g_return_val_if_fail (PPS_IS_DOCUMENT (document), 0);
+	PpsDocumentPrivate *priv = GET_PRIVATE (document);
 
-	PpsDocumentClass *klass = PPS_DOCUMENT_GET_CLASS (document);
-
-	return klass->get_n_pages (document);
+	return priv->n_pages;
 }
 
 /**
@@ -869,7 +890,7 @@ pps_point_new (void)
 }
 
 PpsPoint *
-pps_point_copy (PpsPoint *point)
+pps_point_copy (const PpsPoint *point)
 {
 	PpsPoint *new_point;
 
@@ -949,6 +970,28 @@ pps_mapping_free (PpsMapping *mapping)
 {
 	g_clear_object (&mapping->data);
 	g_free (mapping);
+}
+
+/* PpsDocumentBackendInfo */
+G_DEFINE_BOXED_TYPE (PpsDocumentBackendInfo, pps_document_backend_info, pps_document_backend_info_copy, g_free)
+
+PpsDocumentBackendInfo *
+pps_document_backend_info_new (void)
+{
+	return g_new0 (PpsDocumentBackendInfo, 1);
+}
+
+PpsDocumentBackendInfo *
+pps_document_backend_info_copy (PpsDocumentBackendInfo *info)
+{
+	PpsDocumentBackendInfo *new_info;
+
+	g_return_val_if_fail (info != NULL, NULL);
+
+	new_info = g_new (PpsDocumentBackendInfo, 1);
+	*new_info = *info;
+
+	return new_info;
 }
 
 /**

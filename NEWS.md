@@ -1,3 +1,84 @@
+Papers 50
+--------------
+* Bug fixes:
+  - #517 Saved image files are empty (Lucas Baudin)
+  - #536 Print dialog says "Manage Custom Sizes" for Paper Size every time (Prasun Gera)
+
+* Translation updates for the 50.0 cycle:
+  - Basque (Asier Saratsua Garmendia)
+  - Brazilian Portuguese (Álvaro Burns)
+  - British English (Bruce Cowan)
+  - Bulgarian (Alexander Alexandrov Shopov, twlvnn kraftwerk)
+  - Catalan (Jordi Mas i Hernandez, Victor Dargallo)
+  - Chinese (China) (Luming Zh)
+  - Chinese (Taiwan) (Cheng-Chia Tseng)
+  - Czech (Daniel Rusek)
+  - Danish (Alan Mortensen)
+  - Esperanto (Kristjan Schmidt)
+  - Finnish (Jiri Grönroos)
+  - French (Lucien Ouoba, Malo Billoré)
+  - Friulian (Fabio Tomat)
+  - Galician (Fran Diéguez)
+  - Georgian (Ekaterine Papava)
+  - German (Jürgen Benvenuti)
+  - Greek (Efstathios Iosifidis)
+  - Hebrew (Yaron Shahrabani)
+  - Hungarian (Balázs Úr)
+  - Indonesian (Andika Triwidada)
+  - Italian (Davide Ferracin)
+  - Japanese (Makoto Sakaguchi, Oyamada Jun)
+  - Kazakh (Baurzhan Muftakhidinov)
+  - Korean (Seong-ho Cho)
+  - Lithuanian (Aurimas Černius)
+  - Norwegian Nynorsk (Sunniva Løvstad)
+  - Occitan (Quentin PAGÈS)
+  - Persian (Danial Behzadi)
+  - Portuguese (Hugo Carvalho)
+  - Romanian (Antonio Marin)
+  - Russian (Artur S0)
+  - Serbian (Милош Поповић)
+  - Serbian (Latin) (Милош Поповић)
+  - Slovenian (Martin)
+  - Spanish (Daniel Mustieles, Nahué Mantuani)
+  - Swedish (Anders Jonsson)
+  - Thai (Aefgh Threenine)
+  - Turkish (Sabri Ünal, Emin Tufan Çetin)
+  - Uighur (Abduqadir Abliz)
+  - Ukrainian (Yuri Chornoivan)
+
+Papers 50.rc
+--------------
+* Some changes we can highlight:
+  - selection of annotation color is now remembered (Lucas Baudin)
+
+* Bug fixes:
+  - #626 Right clicking highlighted text changes its highlight colour (Lucas Baudin)
+
+Papers 50.beta
+--------------
+
+* Potentially of interest to packaging and other downstreams might be:
+  - The MSRV is now bumped to 1.85
+
+* Some changes we can highlight:
+  - new editing tools (ink and free text annotations) (Lucas Baudin)
+  - better troubleshooting information (Adithya)
+  - add a "copy email address" menu item (Adithya)
+  - improved translation strings using formatx! and gettext (Maximiliano)
+  - stop using osd style for overlay buttons
+
+* Bug fixes:
+  - show a radio button for digital signing when there is a single certificate (Marek Kašík)
+  - fix sidebar not grabbing focus when it should (Roberto Vidal)
+
+Papers 50.alpha
+---------------
+
+Some changes we can highlight:
+  - Improved UI for annotations (toast for deletions, new menu to edit from the sidebar) (Malika Asman)
+  - Various fixes already backported in the 49.x series (crashes, memory leaks, focus improvements, digital signature fixes) (nibon7, Lucas Baudin, Malika Asman, FineFindus, Marek Kašík, Alessandro Astone)
+  - Announcing search results to screen readers (Lukáš Tyrychtr)
+
 Papers 49.0
 ----------------
 * Bug fixes:

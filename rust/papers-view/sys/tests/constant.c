@@ -22,8 +22,8 @@
                     unsigned long: "%lu", \
                     long long: "%lld", \
                     unsigned long long: "%llu", \
-                    float: "%f", \
-                    double: "%f", \
+                    float: "%.6f", \
+                    double: "%.6f", \
                     long double: "%ld"), \
            CONSTANT_NAME); \
     printf("\n");
@@ -57,5 +57,10 @@ int main() {
     PRINT_CONSTANT((gint) PPS_SIZING_FIT_PAGE);
     PRINT_CONSTANT((gint) PPS_SIZING_FIT_WIDTH);
     PRINT_CONSTANT((gint) PPS_SIZING_FREE);
+    PRINT_CONSTANT((gint) TOOL_ERASER);
+    PRINT_CONSTANT((gint) TOOL_HIGHLIGHT);
+    PRINT_CONSTANT((gint) TOOL_MAX);
+    PRINT_CONSTANT((gint) TOOL_PENCIL);
+    PRINT_CONSTANT((gint) TOOL_TEXT);
     return 0;
 }

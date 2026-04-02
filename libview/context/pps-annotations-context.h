@@ -47,6 +47,14 @@ struct _PpsAnnotationsContextClass {
 
 PPS_PUBLIC PpsAnnotationsContext *
 pps_annotations_context_new (PpsDocumentModel *model, PpsUndoContext *undo_context);
+
+typedef struct {
+	PpsInkList *ink_list;
+	GSList *times;
+	gboolean highlight;
+	float line_width;
+} PpsAnnotationInkAddData;
+
 PPS_PUBLIC
 GListModel *pps_annotations_context_get_annots_model (PpsAnnotationsContext *self);
 PPS_PUBLIC
@@ -67,4 +75,12 @@ void pps_annotations_context_set_color (PpsAnnotationsContext *self,
 PpsAnnotation *pps_annotations_context_get_annot_at_doc_point (PpsAnnotationsContext *self,
                                                                const PpsDocumentPoint *doc_point);
 
+int
+pps_annotations_context_first_index_for_page (PpsAnnotationsContext *self, gint page);
+
+typedef void (*PpsInkTransformation) (PpsAnnotation *ink_annotation, gpointer user_data);
+
+PPS_PUBLIC
+void
+pps_annotations_context_register_ink_transformation (PpsInkTransformation transformation, gpointer user_data);
 G_END_DECLS

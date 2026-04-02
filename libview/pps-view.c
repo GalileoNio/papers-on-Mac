@@ -36,7 +36,9 @@
 #include "pps-view-marshal.h"
 #include "pps-view-page.h"
 
+#include "factory/pps-annotation-widget-factory.h"
 #include "factory/pps-form-widget-factory.h"
+#include "pps-annotation-overlay.h"
 
 #if HAVE_LIBSPELLING
 #include <libspelling.h>
@@ -449,6 +451,31 @@ is_dual_page (PpsView *view,
 	return dual;
 }
 
+/*
+ * Get the page paired with a given page in dual page mode.
+ *
+ * Returns false if the view isn't in dual page mode.
+ */
+static gboolean
+get_dual_page_other_page (PpsView *view,
+                          gint page,
+                          gint *other_page_out,
+                          gboolean *odd_left_out)
+{
+	gboolean odd_left;
+
+	if (!is_dual_page (view, &odd_left))
+		return FALSE;
+
+	if (other_page_out)
+		*other_page_out = (page % 2 == !odd_left) ? page + 1 : page - 1;
+
+	if (odd_left_out)
+		*odd_left_out = odd_left;
+
+	return TRUE;
+}
+
 static void
 scroll_to_view_point (PpsView *view,
                       gdouble x,
@@ -496,14 +523,22 @@ static void
 pps_view_adjustment_to_page_position (PpsView *view)
 {
 	PpsViewPrivate *priv = GET_PRIVATE (view);
-	GdkRectangle page_area;
+	GdkRectangle page_area, visible_area;
 	gdouble x, y;
 
 	pps_view_get_page_extents (view, priv->current_page, &page_area);
 	x = MAX (0, page_area.x - priv->spacing);
 	y = MAX (0, page_area.y - priv->spacing);
 
-	scroll_to_view_point (view, x, y);
+	visible_area.height = gtk_widget_get_height (GTK_WIDGET (view));
+	visible_area.width = gtk_widget_get_width (GTK_WIDGET (view));
+	visible_area.y = gtk_adjustment_get_value (priv->vadjustment);
+	visible_area.x = gtk_adjustment_get_value (priv->hadjustment);
+
+	if (!priv->keep_scroll_of_current_page || !gdk_rectangle_intersect (&page_area, &visible_area, NULL)) {
+		scroll_to_view_point (view, x, y);
+	}
+	priv->keep_scroll_of_current_page = FALSE;
 }
 
 static void
@@ -568,7 +603,7 @@ pps_view_update_adjustment_value (PpsView *view,
 
 	switch (priv->pending_scroll) {
 	case SCROLL_TO_KEEP_POSITION:
-		if (adw_animation_get_state (priv->scroll_animation_vertical) != ADW_ANIMATION_PLAYING && adw_animation_get_state (priv->scroll_animation_horizontal) != ADW_ANIMATION_PLAYING) {
+		if (adw_animation_get_state (priv->scroll_animation_vertical) != ADW_ANIMATION_PLAYING && adw_animation_get_state (priv->scroll_animation_horizontal) != ADW_ANIMATION_PLAYING && !priv->keep_scroll_of_current_page) {
 			new_value = CLAMP (upper * factor, 0, upper - page_size);
 		} else {
 			new_value = value;
@@ -1251,18 +1286,17 @@ pps_view_get_page_extents (PpsView *view,
 		page_area->y = y;
 	} else {
 		gint x, y;
+		gint other_page;
 		gboolean odd_left;
 
-		if (is_dual_page (view, &odd_left)) {
+		if (get_dual_page_other_page (view, page, &other_page, &odd_left)) {
 			gint width_2, height_2;
 			gint max_width = width;
 			gint max_height = height;
-			gint other_page;
-
-			other_page = (page % 2 == !odd_left) ? page + 1 : page - 1;
 
 			/* First, we get the bounding box of the two pages */
-			if (other_page < pps_document_get_n_pages (pps_document_model_get_document (priv->model)) && (0 <= other_page)) {
+			if (0 <= other_page &&
+			    other_page < pps_document_get_n_pages (pps_document_model_get_document (priv->model))) {
 				pps_view_get_page_size (view, other_page,
 				                        &width_2, &height_2);
 				if (width_2 > width)
@@ -2631,6 +2665,15 @@ get_annotation_mapping_at_location (PpsView *view,
 	return annotation_mapping;
 }
 
+static gboolean
+present_annotation_window_idle (gpointer user_data)
+{
+	GtkWindow *window = GTK_WINDOW (user_data);
+	gtk_window_present (window);
+	g_object_unref (window);
+	return G_SOURCE_REMOVE;
+}
+
 static void
 pps_view_handle_annotation (PpsView *view,
                             PpsAnnotation *annot,
@@ -2651,6 +2694,9 @@ pps_view_handle_annotation (PpsView *view,
 		if (!window)
 			window = pps_view_create_annotation_window (view, annot_markup);
 		pps_annotation_window_show (PPS_ANNOTATION_WINDOW (window));
+		/* Present the window in an idle callback to ensure it gets focus
+		 * even when opened from a popup menu that might grab focus when closing */
+		g_idle_add (present_annotation_window_idle, g_object_ref (window));
 	}
 
 	if (PPS_IS_ANNOTATION_ATTACHMENT (annot)) {
@@ -2675,6 +2721,19 @@ pps_view_handle_annotation (PpsView *view,
 			g_clear_object (&context);
 		}
 	}
+}
+
+void
+pps_view_open_annotation_editor (PpsView *view,
+                                 PpsAnnotation *annot)
+{
+	g_return_if_fail (PPS_IS_VIEW (view));
+	g_return_if_fail (PPS_IS_ANNOTATION (annot));
+
+	/* Reuse the existing annotation handling logic to open the editor
+	 * Pass placeholder coordinates (0, 0) and current time since they're not
+	 * needed for opening the annotation window */
+	pps_view_handle_annotation (view, annot, 0.0, 0.0, GDK_CURRENT_TIME);
 }
 
 void
@@ -2704,6 +2763,16 @@ pps_view_rerender_annotation (PpsView *view,
 	GdkRectangle view_rect;
 	cairo_region_t *region;
 	guint scroll_x, scroll_y;
+	PpsViewPrivate *priv = GET_PRIVATE (view);
+	PpsAnnotationEditingState state = pps_document_model_get_annotation_editing_state (priv->model);
+
+	/* it is not necessary to render again if the annotation is hidden */
+	if (state & PPS_ANNOTATION_EDITING_STATE_TEXT && (PPS_IS_ANNOTATION_FREE_TEXT (annot) || PPS_IS_ANNOTATION_STAMP (annot))) {
+		return;
+	}
+	if (state & PPS_ANNOTATION_EDITING_STATE_INK && PPS_IS_ANNOTATION_INK (annot)) {
+		return;
+	}
 
 	g_return_if_fail (PPS_IS_VIEW (view));
 	g_return_if_fail (PPS_IS_ANNOTATION (annot));
@@ -2771,7 +2840,20 @@ pps_view_connect_annot_signals (PpsView *view,
 		                         view,
 		                         G_CONNECT_DEFAULT);
 		g_signal_connect_object (annot,
+		                         "notify::contents",
+		                         G_CALLBACK (pps_view_annot_changed_cb),
+		                         view,
+		                         G_CONNECT_DEFAULT);
+		g_signal_connect_object (annot,
 		                         "notify::font-rgba",
+		                         G_CALLBACK (pps_view_annot_changed_cb),
+		                         view,
+		                         G_CONNECT_DEFAULT);
+	}
+
+	if (PPS_IS_ANNOTATION_INK (annot)) {
+		g_signal_connect_object (annot,
+		                         "notify::ink-list",
 		                         G_CALLBACK (pps_view_annot_changed_cb),
 		                         view,
 		                         G_CONNECT_DEFAULT);
@@ -2784,6 +2866,14 @@ pps_view_connect_annot_signals (PpsView *view,
 		                         view,
 		                         G_CONNECT_DEFAULT);
 	}
+}
+
+static void
+pps_view_editing_state_changed (PpsDocumentModel *model,
+                                GParamSpec *pspec,
+                                PpsView *view)
+{
+	gtk_widget_queue_allocate (GTK_WIDGET (view));
 }
 
 static void
@@ -3437,7 +3527,7 @@ pps_view_size_allocate (GtkWidget *widget,
 
 		gtk_widget_set_size_request (child, view_area.width, view_area.height);
 		// TODO: this is a temporary solution to eliminate the warning
-		gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, view_area.width, NULL, NULL, NULL, NULL);
+		gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, view_area.height, NULL, NULL, NULL, NULL);
 		gtk_widget_size_allocate (child, &view_area, baseline);
 	}
 
@@ -3654,6 +3744,12 @@ pps_view_do_popup_menu (PpsView *view,
 	PpsImage *image;
 	PpsAnnotation *annot;
 
+	/* Only set focused element if there's no active text selection.
+	 * This preserves the selection for annotation tools in the context menu
+	 * and ensures consistency between mouse and touch interactions. */
+	if (!pps_view_has_selection (view))
+		pps_view_set_focused_element_at_location (view, x, y);
+
 	image = pps_view_get_image_at_location (view, x, y);
 	if (image)
 		items = g_list_prepend (items, image);
@@ -3666,9 +3762,6 @@ pps_view_do_popup_menu (PpsView *view,
 	if (annot)
 		items = g_list_prepend (items, annot);
 
-	if (g_list_length (items) > 0 && pps_view_has_selection (view)) {
-		clear_selection (view);
-	}
 	g_signal_emit (view, signals[SIGNAL_POPUP_MENU], 0, items, x, y);
 
 	g_list_free (items);
@@ -3830,26 +3923,58 @@ pps_view_query_tooltip (GtkWidget *widget,
 	annot = get_annotation_at_location (view, x, y);
 	if (annot) {
 		const gchar *contents;
+		const gchar *label = NULL;
+		const gchar *modified;
+		GdkRectangle view_area;
+		guint page_index;
+		PpsRectangle annot_area;
+		g_autofree gchar *tooltip_text = NULL;
+		g_autofree gchar *escaped_label = NULL;
+		g_autofree gchar *escaped_contents = NULL;
 
 		get_scroll_offset (view, &scroll_x, &scroll_y);
 
 		contents = pps_annotation_get_contents (annot);
-		if (contents && *contents != '\0') {
-			GdkRectangle view_area;
-			guint page_index = pps_annotation_get_page_index (annot);
-			PpsRectangle annot_area;
+		modified = pps_annotation_get_modified (annot);
+		if (PPS_IS_ANNOTATION_MARKUP (annot))
+			label = pps_annotation_markup_get_label (PPS_ANNOTATION_MARKUP (annot));
 
-			pps_annotation_get_area (annot, &annot_area);
-			_pps_view_transform_doc_rect_to_view_rect (view,
-			                                           page_index,
-			                                           &annot_area,
-			                                           &view_area);
-			view_area.x -= scroll_x;
-			view_area.y -= scroll_y;
+		page_index = pps_annotation_get_page_index (annot);
+		pps_annotation_get_area (annot, &annot_area);
+		_pps_view_transform_doc_rect_to_view_rect (view,
+		                                           page_index,
+		                                           &annot_area,
+		                                           &view_area);
+		view_area.x -= scroll_x;
+		view_area.y -= scroll_y;
 
-			gtk_tooltip_set_text (tooltip, contents);
+		if (label && *label != '\0')
+			escaped_label = g_markup_escape_text (label, -1);
+		if (contents && *contents != '\0')
+			escaped_contents = g_markup_escape_text (contents, -1);
+
+		/* Build rich tooltip with author, date, and contents */
+		if (escaped_label || modified || escaped_contents) {
+			GString *markup = g_string_new (NULL);
+
+			if (escaped_label)
+				g_string_append_printf (markup, "<b>%s</b>", escaped_label);
+
+			if (modified && *modified != '\0') {
+				if (markup->len > 0)
+					g_string_append_c (markup, '\n');
+				g_string_append (markup, modified);
+			}
+
+			if (escaped_contents) {
+				if (markup->len > 0)
+					g_string_append_c (markup, '\n');
+				g_string_append (markup, escaped_contents);
+			}
+
+			tooltip_text = g_string_free (markup, FALSE);
+			gtk_tooltip_set_markup (tooltip, tooltip_text);
 			gtk_tooltip_set_tip_area (tooltip, &view_area);
-
 			return TRUE;
 		}
 	}
@@ -4081,7 +4206,6 @@ pps_view_button_press_event (GtkGestureClick *self,
 
 	if (gdk_event_triggers_context_menu (gtk_event_controller_get_current_event (controller))) {
 		pps_view_do_popup_menu (view, x, y);
-		pps_view_set_focused_element_at_location (view, x, y);
 		return;
 	}
 
@@ -4091,7 +4215,9 @@ pps_view_button_press_event (GtkGestureClick *self,
 		PpsMedia *media;
 		gint page;
 
-		if (PPS_IS_SELECTION (document)) {
+		/* Don't do text selection if clicking on an annotation */
+		PpsAnnotation *annot_at_loc = get_annotation_at_location (view, x, y);
+		if (!annot_at_loc && PPS_IS_SELECTION (document)) {
 			/*
 			 * Do not “simplify” by removing SelectionInfo->style.
 			 * It is required for the double/triple tap and drag
@@ -4518,6 +4644,8 @@ pps_view_button_release_event (GtkGestureClick *self,
 	guint button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (self));
 	GdkModifierType state = gtk_event_controller_get_current_event_state (controller);
 
+	/* Clear selection on primary button clicks (context menu events are handled separately
+	 * in button_press and preserve selection for annotation tools) */
 	if (button == GDK_BUTTON_PRIMARY && !(state & GDK_SHIFT_MASK) && n_press == 1) {
 		clear_selection (view);
 	}
@@ -4530,8 +4658,27 @@ pps_view_button_release_event (GtkGestureClick *self,
 
 	if (button == GDK_BUTTON_PRIMARY) {
 		PpsAnnotation *annot = get_annotation_at_location (view, x, y);
-		if (annot)
-			pps_view_handle_annotation (view, annot, x, y, time);
+
+		if (annot) {
+			/* Free text annotations require double-click to enter edit mode */
+			if (PPS_IS_ANNOTATION_FREE_TEXT (annot) && n_press == 2) {
+				PpsAnnotationWidgetFactory *factory;
+				GtkWidget *widget;
+
+				pps_document_model_set_annotation_editing_state (priv->model,
+				                                                 PPS_ANNOTATION_EDITING_STATE_TEXT);
+
+				/* Focus the annotation widget so user can start typing immediately */
+				factory = PPS_ANNOTATION_WIDGET_FACTORY (priv->widget_factories[ANNOT_FACTORY]);
+				widget = pps_annotation_widget_factory_get_widget_for_annot (factory, annot);
+				if (widget) {
+					pps_overlay_annotation_grab_focus (PPS_OVERLAY_ANNOTATION (widget), -1, -1);
+				}
+			} else {
+				/* Other annotations (sticky notes, attachments) work on single click */
+				pps_view_handle_annotation (view, annot, x, y, time);
+			}
+		}
 	}
 
 	if (priv->selection_info.selections) {
@@ -4566,7 +4713,8 @@ context_longpress_gesture_pressed_cb (GtkGestureLongPress *gesture,
                                       gdouble y,
                                       PpsView *view)
 {
-	pps_view_set_focused_element_at_location (view, x, y);
+	/* pps_view_do_popup_menu handles setting focused element based on selection state,
+	 * unifying the experience for touch and pointer input */
 	pps_view_do_popup_menu (view, x, y);
 }
 
@@ -5965,6 +6113,7 @@ pps_view_init (PpsView *view)
 	adw_animation_pause (priv->scroll_animation_horizontal);
 
 	priv->widget_factories[FORM_FACTORY] = pps_form_widget_factory_new ();
+	priv->widget_factories[ANNOT_FACTORY] = pps_annotation_widget_factory_new ();
 
 	priv->page_widgets = g_ptr_array_new_full (PAGE_WIDGET_POOL_SIZE, (GDestroyNotify) gtk_widget_unparent);
 
@@ -6124,6 +6273,7 @@ pps_view_document_changed_cb (PpsDocumentModel *model,
 		                     priv->pixbuf_cache);
 	}
 
+	priv->keep_scroll_of_current_page = TRUE;
 	pps_view_scroll_to_page (view, pps_document_model_get_page (model));
 
 	view_update_scale_limits (view);
@@ -6325,6 +6475,9 @@ pps_view_set_model (PpsView *view,
 
 	if (pps_document_model_get_inverted_colors (priv->model))
 		gtk_widget_add_css_class (GTK_WIDGET (view), PPS_STYLE_CLASS_INVERTED);
+	g_signal_connect (priv->model, "notify::annotation-editing-state",
+	                  G_CALLBACK (pps_view_editing_state_changed),
+	                  view);
 }
 
 static void
@@ -6557,11 +6710,10 @@ pps_view_zoom_for_size_dual_page (PpsView *view,
 	PpsViewPrivate *priv = GET_PRIVATE (view);
 	PpsDocument *document = pps_document_model_get_document (priv->model);
 
-	other_page = priv->current_page ^ 1;
-
 	/* Find the largest of the two. */
 	get_doc_page_size (view, priv->current_page, &doc_width, &doc_height);
-	if (other_page < pps_document_get_n_pages (document)) {
+	if (get_dual_page_other_page (view, priv->current_page, &other_page, NULL) &&
+	    other_page >= 0 && other_page < pps_document_get_n_pages (document)) {
 		gdouble width_2, height_2;
 
 		get_doc_page_size (view, other_page, &width_2, &height_2);

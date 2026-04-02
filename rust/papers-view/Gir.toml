@@ -23,6 +23,8 @@ external_libraries = [
 generate = [
     "PapersView.AnnotationsContext",
     "PapersView.UndoContext",
+    "PapersView.UndoHandler",
+    "PapersView.AnnotationModel",
     "PapersView.AttachmentContext",
     "PapersView.DocumentModel",
     "PapersView.History",
@@ -30,7 +32,6 @@ generate = [
     "PapersView.SearchContext",
     "PapersView.SearchResult",
 
-    "PapersView.Job",
     "PapersView.JobAnnots",
     "PapersView.JobAttachments",
     "PapersView.JobFind",
@@ -42,12 +43,15 @@ generate = [
     "PapersView.JobSave",
     "PapersView.JobSignatures",
     "PapersView.JobThumbnailTexture",
+    "PapersView.Job",
     "PapersView.PageLayout",
     "PapersView.PrintOperation",
     "PapersView.SizingMode",
     "PapersView.ViewPresentation",
     "PapersView.ViewSelection",
-    "PapersView.AnnotationEditingState"
+    "PapersView.AnnotationTool",
+    "PapersView.AnnotationEditingState",
+    "PapersView.*"
 ]
 
 manual = [

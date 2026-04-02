@@ -106,7 +106,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for AnnotationTextIcon {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -210,7 +210,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for AnnotationTextMarkupType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -254,6 +254,8 @@ pub enum AnnotationType {
     TextMarkup,
     #[doc(alias = "PPS_ANNOTATION_TYPE_STAMP")]
     Stamp,
+    #[doc(alias = "PPS_ANNOTATION_TYPE_INK")]
+    Ink,
     #[doc(hidden)]
     __Unknown(i32),
 }
@@ -271,6 +273,7 @@ impl IntoGlib for AnnotationType {
             Self::Attachment => ffi::PPS_ANNOTATION_TYPE_ATTACHMENT,
             Self::TextMarkup => ffi::PPS_ANNOTATION_TYPE_TEXT_MARKUP,
             Self::Stamp => ffi::PPS_ANNOTATION_TYPE_STAMP,
+            Self::Ink => ffi::PPS_ANNOTATION_TYPE_INK,
             Self::__Unknown(value) => value,
         }
     }
@@ -289,6 +292,7 @@ impl FromGlib<ffi::PpsAnnotationType> for AnnotationType {
             ffi::PPS_ANNOTATION_TYPE_ATTACHMENT => Self::Attachment,
             ffi::PPS_ANNOTATION_TYPE_TEXT_MARKUP => Self::TextMarkup,
             ffi::PPS_ANNOTATION_TYPE_STAMP => Self::Stamp,
+            ffi::PPS_ANNOTATION_TYPE_INK => Self::Ink,
             value => Self::__Unknown(value),
         }
     }
@@ -322,7 +326,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for AnnotationType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -426,7 +430,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for AnnotationsOverMarkup {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -542,7 +546,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for CertificateStatus {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -646,7 +650,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for CompressionType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -746,7 +750,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for DocumentContainsJS {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -869,7 +873,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for DocumentError {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -977,7 +981,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for DocumentMode {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1093,7 +1097,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for LinkActionType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1217,7 +1221,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for LinkDestType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1317,7 +1321,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for SelectionStyle {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1425,7 +1429,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for SignatureStatus {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1521,7 +1525,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for TransitionEffectAlignment {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1617,7 +1621,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for TransitionEffectDirection {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 
@@ -1753,7 +1757,7 @@ unsafe impl<'a> glib::value::FromValue<'a> for TransitionEffectType {
     #[inline]
     unsafe fn from_value(value: &'a glib::Value) -> Self {
         skip_assert_initialized!();
-        from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0))
+        unsafe { from_glib(glib::gobject_ffi::g_value_get_enum(value.to_glib_none().0)) }
     }
 }
 

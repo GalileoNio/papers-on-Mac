@@ -21,20 +21,27 @@ use gtk_sys as gtk;
 use pango_sys as pango;
 use papers_document_sys as papers_document;
 
+#[allow(unused_imports)]
+use libc::{FILE, intptr_t, off_t, size_t, ssize_t, time_t, uintptr_t};
 #[cfg(unix)]
 #[allow(unused_imports)]
 use libc::{dev_t, gid_t, pid_t, socklen_t, uid_t};
-#[allow(unused_imports)]
-use libc::{intptr_t, off_t, size_t, ssize_t, time_t, uintptr_t, FILE};
 #[allow(unused_imports)]
 use std::ffi::{
     c_char, c_double, c_float, c_int, c_long, c_short, c_uchar, c_uint, c_ulong, c_ushort, c_void,
 };
 
 #[allow(unused_imports)]
-use glib::{gboolean, gconstpointer, gpointer, GType};
+use glib::{GType, gboolean, gconstpointer, gpointer};
 
 // Enums
+pub type PpsAnnotationTool = c_int;
+pub const TOOL_PENCIL: PpsAnnotationTool = 0;
+pub const TOOL_HIGHLIGHT: PpsAnnotationTool = 1;
+pub const TOOL_ERASER: PpsAnnotationTool = 2;
+pub const TOOL_TEXT: PpsAnnotationTool = 3;
+pub const TOOL_MAX: PpsAnnotationTool = 4;
+
 pub type PpsAttachmentContextError = c_int;
 pub const PPS_ATTACHMENT_CONTEXT_ERROR_NOT_IMPLEMENTED: PpsAttachmentContextError = 0;
 pub const PPS_ATTACHMENT_CONTEXT_ERROR_EMPTY_INPUT: PpsAttachmentContextError = 1;
@@ -76,7 +83,45 @@ pub const PPS_PAGE_DATA_INCLUDE_FORMS: PpsJobPageDataFlags = 128;
 pub const PPS_PAGE_DATA_INCLUDE_MEDIA: PpsJobPageDataFlags = 256;
 pub const PPS_PAGE_DATA_INCLUDE_ALL: PpsJobPageDataFlags = 511;
 
+// Callbacks
+pub type PpsInkTransformation =
+    Option<unsafe extern "C" fn(*mut papers_document::PpsAnnotation, gpointer)>;
+
 // Records
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct PpsAnnotationInkAddData {
+    pub ink_list: *mut papers_document::PpsInkList,
+    pub times: *mut glib::GSList,
+    pub highlight: gboolean,
+    pub line_width: c_float,
+}
+
+impl ::std::fmt::Debug for PpsAnnotationInkAddData {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
+        f.debug_struct(&format!("PpsAnnotationInkAddData @ {self:p}"))
+            .field("ink_list", &self.ink_list)
+            .field("times", &self.times)
+            .field("highlight", &self.highlight)
+            .field("line_width", &self.line_width)
+            .finish()
+    }
+}
+
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct PpsAnnotationModelClass {
+    pub parent_class: gobject::GObjectClass,
+}
+
+impl ::std::fmt::Debug for PpsAnnotationModelClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
+        f.debug_struct(&format!("PpsAnnotationModelClass @ {self:p}"))
+            .field("parent_class", &self.parent_class)
+            .finish()
+    }
+}
+
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct PpsAnnotationsContextClass {
@@ -477,6 +522,20 @@ impl ::std::fmt::Debug for PpsViewSelection {
 }
 
 // Classes
+#[repr(C)]
+#[allow(dead_code)]
+pub struct PpsAnnotationModel {
+    _data: [u8; 0],
+    _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+}
+
+impl ::std::fmt::Debug for PpsAnnotationModel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
+        f.debug_struct(&format!("PpsAnnotationModel @ {self:p}"))
+            .finish()
+    }
+}
+
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct PpsAnnotationsContext {
@@ -922,7 +981,12 @@ impl ::std::fmt::Debug for PpsUndoHandler {
     }
 }
 
-extern "C" {
+unsafe extern "C" {
+
+    //=========================================================================
+    // PpsAnnotationTool
+    //=========================================================================
+    pub fn pps_annotation_tool_get_type() -> GType;
 
     //=========================================================================
     // PpsAttachmentContextError
@@ -963,6 +1027,54 @@ extern "C" {
     pub fn pps_view_selection_free(selection: *mut PpsViewSelection);
 
     //=========================================================================
+    // PpsAnnotationModel
+    //=========================================================================
+    pub fn pps_annotation_model_get_type() -> GType;
+    pub fn pps_annotation_model_new() -> *mut PpsAnnotationModel;
+    pub fn pps_annotation_model_get_eraser_objects(model: *mut PpsAnnotationModel) -> gboolean;
+    pub fn pps_annotation_model_get_eraser_radius(model: *mut PpsAnnotationModel) -> c_double;
+    pub fn pps_annotation_model_get_font_desc(
+        model: *mut PpsAnnotationModel,
+    ) -> *mut pango::PangoFontDescription;
+    pub fn pps_annotation_model_get_highlight_color(
+        model: *mut PpsAnnotationModel,
+    ) -> *mut gdk::GdkRGBA;
+    pub fn pps_annotation_model_get_highlight_radius(model: *mut PpsAnnotationModel) -> c_double;
+    pub fn pps_annotation_model_get_pen_color(model: *mut PpsAnnotationModel) -> *mut gdk::GdkRGBA;
+    pub fn pps_annotation_model_get_pen_radius(model: *mut PpsAnnotationModel) -> c_double;
+    pub fn pps_annotation_model_get_text_color(model: *mut PpsAnnotationModel)
+    -> *mut gdk::GdkRGBA;
+    #[cfg(feature = "v48")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "v48")))]
+    pub fn pps_annotation_model_get_tool(model: *mut PpsAnnotationModel) -> PpsAnnotationTool;
+    pub fn pps_annotation_model_set_eraser_radius(model: *mut PpsAnnotationModel, radius: c_double);
+    pub fn pps_annotation_model_set_font_desc(
+        model: *mut PpsAnnotationModel,
+        font_desc: *const pango::PangoFontDescription,
+    );
+    pub fn pps_annotation_model_set_font_size(model: *mut PpsAnnotationModel, font_size: c_double);
+    pub fn pps_annotation_model_set_highlight_color(
+        model: *mut PpsAnnotationModel,
+        pen_color: *const gdk::GdkRGBA,
+    );
+    pub fn pps_annotation_model_set_highlight_radius(
+        model: *mut PpsAnnotationModel,
+        radius: c_double,
+    );
+    pub fn pps_annotation_model_set_pen_color(
+        model: *mut PpsAnnotationModel,
+        pen_color: *const gdk::GdkRGBA,
+    );
+    pub fn pps_annotation_model_set_pen_radius(model: *mut PpsAnnotationModel, radius: c_double);
+    pub fn pps_annotation_model_set_text_color(
+        model: *mut PpsAnnotationModel,
+        color: *const gdk::GdkRGBA,
+    );
+    #[cfg(feature = "v48")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "v48")))]
+    pub fn pps_annotation_model_set_tool(model: *mut PpsAnnotationModel, tool: PpsAnnotationTool);
+
+    //=========================================================================
     // PpsAnnotationsContext
     //=========================================================================
     pub fn pps_annotations_context_get_type() -> GType;
@@ -970,6 +1082,10 @@ extern "C" {
         model: *mut PpsDocumentModel,
         undo_context: *mut PpsUndoContext,
     ) -> *mut PpsAnnotationsContext;
+    pub fn pps_annotations_context_register_ink_transformation(
+        transformation: PpsInkTransformation,
+        user_data: gpointer,
+    );
     #[cfg(feature = "v48")]
     #[cfg_attr(docsrs, doc(cfg(feature = "v48")))]
     pub fn pps_annotations_context_add_annotation_sync(
@@ -981,6 +1097,10 @@ extern "C" {
         color: *const gdk::GdkRGBA,
         user_data: gpointer,
     ) -> *mut papers_document::PpsAnnotation;
+    pub fn pps_annotations_context_first_index_for_page(
+        self_: *mut PpsAnnotationsContext,
+        page: c_int,
+    ) -> c_int;
     #[cfg(feature = "v49")]
     #[cfg_attr(docsrs, doc(cfg(feature = "v49")))]
     pub fn pps_annotations_context_get_annot_at_doc_point(
@@ -1034,6 +1154,9 @@ extern "C" {
     pub fn pps_document_model_get_annotation_editing_state(
         model: *mut PpsDocumentModel,
     ) -> PpsAnnotationEditingState;
+    pub fn pps_document_model_get_annotation_model(
+        model: *mut PpsDocumentModel,
+    ) -> *mut PpsAnnotationModel;
     pub fn pps_document_model_get_continuous(model: *mut PpsDocumentModel) -> gboolean;
     pub fn pps_document_model_get_document(
         model: *mut PpsDocumentModel,
@@ -1477,7 +1600,7 @@ extern "C" {
         action: *mut papers_document::PpsLinkAction,
     );
     pub fn pps_view_current_event_is_type(view: *mut PpsView, type_: gdk::GdkEventType)
-        -> gboolean;
+    -> gboolean;
     pub fn pps_view_focus_annotation(
         view: *mut PpsView,
         annot: *mut papers_document::PpsAnnotation,
@@ -1499,6 +1622,10 @@ extern "C" {
     pub fn pps_view_has_selection(view: *mut PpsView) -> gboolean;
     pub fn pps_view_is_caret_navigation_enabled(view: *mut PpsView) -> gboolean;
     pub fn pps_view_next_page(view: *mut PpsView) -> gboolean;
+    pub fn pps_view_open_annotation_editor(
+        view: *mut PpsView,
+        annot: *mut papers_document::PpsAnnotation,
+    );
     pub fn pps_view_previous_page(view: *mut PpsView) -> gboolean;
     pub fn pps_view_reload(view: *mut PpsView);
     pub fn pps_view_select_all(view: *mut PpsView);
@@ -1542,5 +1669,10 @@ extern "C" {
     pub fn pps_undo_handler_get_type() -> GType;
     pub fn pps_undo_handler_free_action(self_: *mut PpsUndoHandler, data: gpointer);
     pub fn pps_undo_handler_undo(self_: *mut PpsUndoHandler, data: gpointer);
+
+    //=========================================================================
+    // Other functions
+    //=========================================================================
+    pub fn pps_css_utils_filter_class_chars(str: *const c_char) -> *mut c_char;
 
 }

@@ -35,6 +35,43 @@ pps-view.inverted {
     color: white;
 }
 
+@media (prefers-color-scheme: dark) {
+    /* FIXME: in dark mode, buttons background are not opaque and
+    they can not be overlaid properly over the document. This should be solved
+    in adwaita */
+    .zoom-overlay > button, .zoom-overlay > * > button, .box-circular {
+        background-color: rgb(from color-mix(in srgb, var(--window-bg-color) 92%, white 8%) r g b / 100%);
+    }
+    .box-circular.expanded > revealer > box > menubutton > button:hover,
+    .box-circular.expanded > button:hover {
+        background-color: rgb(from color-mix(in srgb, var(--window-bg-color) 85%, white 15%) r g b / 100%);
+    }
+}
+
+.box-circular {
+    border-radius:9999px;
+    padding: 0px;
+    margin-bottom:2px;
+}
+.box-circular > revealer > box {
+    padding: 3px;
+}
+
+.box-circular > button {
+    padding: 3px;
+}
+
+.box-circular.expanded > button {
+    border-radius:50px;
+    padding:0;
+    margin-right:7px;
+    margin-left: 6px;
+}
+
+.padded > * > * {
+    padding:6px;
+}
+
 pps-view .document-page {
     background-color: white;
     padding: 0;
@@ -171,6 +208,10 @@ window.pps-annotation-window textview {
     --accent-bg-color: var(--yellow-4);
 }
 
+#color-button-black {
+    --accent-bg-color: black;
+}
+
 #color-button-orange {
     --accent-bg-color: var(--orange-3);
 }
@@ -206,4 +247,36 @@ window.pps-annotation-window textview {
 
 #text-squiggly {
   -gtk-icon-palette: error var(--annot-textmarkup-color);
+}
+/* Inline annot editing */
+.annot-remove-button {
+    padding:0;
+    color:var(--accent-bg-color);
+    background-color: var(--accent-fg-color);
+    border-radius:1000px;
+}
+.overlay-annot-box {
+    --half-padding: 12px;
+    margin: var(--half-padding);
+    padding: var(--half-padding);
+    border-radius:4px;
+    border: 2px dashed alpha(var(--accent-bg-color), 0.5);
+}
+.annot-remove-button:hover {
+    color: lighter(var(--accent-bg-color));
+}
+.overlay-annot-box:focus-within {
+    border-color:var(--accent-bg-color);
+}
+.overlay-annot-box:disabled {
+    border-color: transparent;
+}
+.dotbox {
+    background-color:var(--accent-bg-color);
+    border-radius: 2px;
+    min-height:16px;
+    min-width: 16px;
+}
+.dotbox:disabled {
+    background-color: transparent;
 }

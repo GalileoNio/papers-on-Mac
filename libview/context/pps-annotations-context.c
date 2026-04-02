@@ -23,6 +23,7 @@
 #endif
 
 #include <papers-view.h>
+#include <time.h>
 
 #define ANNOT_POPUP_WINDOW_DEFAULT_WIDTH 200
 #define ANNOT_POPUP_WINDOW_DEFAULT_HEIGHT 150
@@ -97,6 +98,22 @@ G_DEFINE_TYPE_WITH_CODE (PpsAnnotationsContext, pps_annotations_context, G_TYPE_
 static GParamSpec *props[NUM_PROPERTIES] = {
 	NULL,
 };
+
+static PpsInkTransformation ink_transformation = NULL;
+static gpointer ink_transformation_data;
+
+/**
+ * pps_annotations_context_register_ink_transformation:
+ * @transformation: (scope forever) (closure user_data): a #GCallback to call everytime a new ink annotation is created
+
+ * This is a hack to be able to call rust code from C.
+ */
+void
+pps_annotations_context_register_ink_transformation (PpsInkTransformation transformation, gpointer user_data)
+{
+	ink_transformation = transformation;
+	ink_transformation_data = user_data;
+}
 
 static void
 pps_annotations_context_clear_job (PpsAnnotationsContext *self)
@@ -306,6 +323,73 @@ pps_annotations_context_get_annots_model (PpsAnnotationsContext *self)
 	PpsAnnotationsContextPrivate *priv = GET_PRIVATE (self);
 
 	return G_LIST_MODEL (priv->annots_model);
+}
+
+/**
+ * pps_annotations_context_first_index_for_page:
+ * @self: a #PpsAnnotationsContext
+ * @page: The page number to search for.
+ *
+ * Finds the first index of an annotation for the specified page with a dichotomic
+ * search.
+ *
+ * Returns: The index of the first annotation for the specified page in the model,
+ * or the number of items if there is none.
+ */
+int
+pps_annotations_context_first_index_for_page (PpsAnnotationsContext *self, gint page)
+{
+	g_return_val_if_fail (PPS_IS_ANNOTATIONS_CONTEXT (self), 0);
+
+	PpsAnnotationsContextPrivate *priv = GET_PRIVATE (self);
+	GListModel *annots_model = G_LIST_MODEL (priv->annots_model);
+
+	int n = g_list_model_get_n_items (annots_model);
+	int l = 0;
+	int u = n - 1;
+	PpsAnnotation *annot;
+
+	if (page < 0 || l > u) {
+		return n;
+	}
+
+	annot = PPS_ANNOTATION (g_list_model_get_item (annots_model, l));
+	if (pps_annotation_get_page_index (annot) > page) {
+		return n;
+	}
+
+	if (pps_annotation_get_page_index (annot) == page) {
+		return l;
+	}
+
+	annot = PPS_ANNOTATION (g_list_model_get_item (annots_model, u));
+	if (pps_annotation_get_page_index (annot) < page) {
+		return n;
+	}
+
+	while (l < u) {
+		int m = (l + u) / 2;
+		annot = PPS_ANNOTATION (g_list_model_get_item (annots_model, m));
+		int page_annot = pps_annotation_get_page_index (annot);
+		if (page_annot > page) {
+			u = m;
+		} else if (page_annot == page) {
+			if (m == 0 || pps_annotation_get_page_index (PPS_ANNOTATION (g_list_model_get_item (annots_model, m - 1))) < page) {
+				return m;
+			} else {
+				u = m;
+			}
+		} else if (l == m) { /* u = l + 1 */
+			PpsAnnotation *annot_u = PPS_ANNOTATION (g_list_model_get_item (annots_model, u));
+			if (pps_annotation_get_page_index (annot_u) == page) {
+				return u;
+			}
+			return n;
+		} else {
+			l = m;
+		}
+	}
+	return l;
 }
 
 static int
@@ -520,6 +604,13 @@ connect_notify_signals (PpsAnnotationsContext *self, PpsAnnotation *annot)
 		                       self, (GClosureNotify) NULL,
 		                       G_CONNECT_DEFAULT);
 	}
+	if (PPS_IS_ANNOTATION_INK (annot)) {
+		g_signal_connect_data (annot,
+		                       "notify::ink-list",
+		                       G_CALLBACK (annot_prop_changed_cb),
+		                       self, (GClosureNotify) NULL,
+		                       G_CONNECT_DEFAULT);
+	}
 }
 
 static void
@@ -552,11 +643,14 @@ add_annotation (PpsAnnotationsContext *self, PpsAnnotation *annot)
  * @self: a #PpsAnnotationsContext
  * @page_index: the index of the page where the annotation will be added
  * @type: the type of annotation to add
- * @start: point where to start creating an annotation
+ * @start: point where to start creating an annotation (ignored for ink annotations)
  * @end: point where to end creating the annotation. It is ignored for TEXT
- * annotations
+ * annotations and ink annotations.
  * @color: the color to give to the annotation
- * @user_data: a pointer with auxiliary data that is annotation-dependent
+ * @user_data: a pointer with auxiliary data that is annotation-dependent.
+ * For text markup, this points to a #PpsAnnotationTextMarkupType.
+ * For free text, this points to a #PangoFontDescription.
+ * For ink, this points to a #PpsAnnotationInkAddData.
  *
  * Add an annotation based on the provided information.
  *
@@ -599,19 +693,75 @@ pps_annotations_context_add_annotation_sync (PpsAnnotationsContext *self,
 		doc_rect.y2 = end->y;
 		annot = pps_annotation_text_markup_new (page, *(PpsAnnotationTextMarkupType *) user_data);
 		break;
+	case PPS_ANNOTATION_TYPE_FREE_TEXT: {
+		GdkRGBA transparent = { 0, 0, 0, 0. };
+		g_autoptr (PangoFontDescription) font;
+		gdouble font_size = 12.;
+
+		if (!user_data) {
+			font = pango_font_description_new ();
+			pango_font_description_set_family (font, "Liberation Sans");
+			pango_font_description_set_size (font, font_size * PANGO_SCALE);
+		} else {
+			font = pango_font_description_copy ((PangoFontDescription *) user_data);
+			font_size = (double) pango_font_description_get_size (font) / PANGO_SCALE;
+		}
+
+		doc_rect.x1 = start->x;
+		doc_rect.y1 = start->y;
+		doc_rect.x2 = start->x + 2;
+		/* Ideally we should call pps_annotation_free_text_autoresize but
+		we don't have a PangoContext here */
+		doc_rect.y2 = start->y + font_size * 1.4;
+
+		annot = pps_annotation_free_text_new (page);
+
+		pps_annotation_free_text_set_font_description (PPS_ANNOTATION_FREE_TEXT (annot), font);
+
+		pps_annotation_free_text_set_font_rgba (PPS_ANNOTATION_FREE_TEXT (annot), color);
+		pps_annotation_set_rgba (annot, &transparent);
+
+		pps_annotation_set_contents (annot, "");
+		break;
+	}
+	case PPS_ANNOTATION_TYPE_INK: {
+		PpsAnnotationInkAddData *add_data = (PpsAnnotationInkAddData *) user_data;
+
+		if (add_data->highlight) {
+			annot = pps_annotation_ink_new_highlight (page);
+		} else {
+			annot = pps_annotation_ink_new (page);
+		}
+
+		pps_annotation_ink_set_ink_list (PPS_ANNOTATION_INK (annot), pps_ink_list_copy (add_data->ink_list));
+		pps_annotation_ink_set_time_list (PPS_ANNOTATION_INK (annot), g_slist_copy_deep (add_data->times, (GCopyFunc) pps_ink_time_copy, NULL));
+		pps_annotation_set_border_width (annot, add_data->line_width);
+		if (ink_transformation)
+			ink_transformation (annot, ink_transformation_data);
+		break;
+	}
 	default:
 		g_assert_not_reached ();
 		return NULL;
 	}
 
-	pps_annotation_set_area (annot, &doc_rect);
-	pps_annotation_set_rgba (annot, color);
+	/* By default, free text annotations have a transparent background, so color should not be set. */
+	if (type != PPS_ANNOTATION_TYPE_FREE_TEXT) {
+		pps_annotation_set_rgba (annot, color);
+	}
 
-	g_object_set (annot,
-	              "popup-is-open", FALSE,
-	              "label", g_get_real_name (),
-	              "opacity", 1.0,
-	              NULL);
+	if (type != PPS_ANNOTATION_TYPE_INK) {
+		/* Coordinates of an ink annotation are in its ink_list, setting the area results in a rescaling */
+		pps_annotation_set_area (annot, &doc_rect);
+	}
+
+	if (PPS_IS_ANNOTATION_MARKUP (annot)) {
+		pps_annotation_markup_set_label (PPS_ANNOTATION_MARKUP (annot), g_get_real_name ());
+		pps_annotation_markup_set_popup_is_open (PPS_ANNOTATION_MARKUP (annot), FALSE);
+		pps_annotation_markup_set_opacity (PPS_ANNOTATION_MARKUP (annot), 1.0);
+	}
+
+	pps_annotation_set_modified_from_time_t (annot, time (NULL));
 
 	add_annotation (self, annot);
 
