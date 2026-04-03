@@ -1,11 +1,29 @@
 use crate::window::WindowRunMode;
 
 use papers_document::{DocumentSignatures, SignatureStatus};
+use papers_view::annotations_context::AddAnnotationData;
 use papers_view::{JobPriority, JobSignatures};
 
 use super::*;
+use cairo as cairo_rs;
+
+fn save_error_message(name: impl std::fmt::Display + std::fmt::Debug) -> String {
+    formatx!(gettext("The file could not be saved as {}."), name)
+        .expect("Wrong format in translated string")
+}
+
+// Constants for manual signature placement
+const SIGNATURE_MARGIN: f64 = 50.0;
+const SIGNATURE_MAX_WIDTH: f64 = 100.0;
+const SIGNATURE_MAX_HEIGHT: f64 = 30.0;
 
 impl imp::PpsDocumentView {
+    // Get the signature manager
+    pub(crate) fn signature_manager(&self) -> &crate::signature_manager::PpsSignatureManager {
+        self.signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new)
+    }
+
     pub(crate) fn message_area(&self) -> Option<PpsProgressMessageArea> {
         self.message_area.borrow().clone()
     }
@@ -366,11 +384,7 @@ impl imp::PpsDocumentView {
                     if !e.matches(gio::IOErrorEnum::Cancelled) {
                         obj.error_message(
                             Some(&e),
-                            &formatx!(
-                                gettext("The file could not be saved as “{}”."),
-                                dest.basename().unwrap_or_default().display(),
-                            )
-                            .expect("Wrong format in translated string"),
+                            &save_error_message(dest.basename().unwrap_or_default().display()),
                         );
                     }
                 }
@@ -450,8 +464,8 @@ impl imp::PpsDocumentView {
                                         obj.error_message(
                                             Some(&e),
                                             &formatx!(
-                                                gettext("The file could not be saved as “{}”."),
-                                                job.uri().unwrap_or_default(),
+                                                gettext("The file could not be saved as \"{}\"."),
+                                                job.uri().unwrap_or_default()
                                             )
                                             .expect("Wrong format in translated string"),
                                         );
@@ -497,33 +511,30 @@ impl imp::PpsDocumentView {
         self.view.start_signature_rect();
     }
 
-    fn certificate_selection_response(&self) {
-        let Some(certificate_info) = self.certificate_info.borrow().clone() else {
-            return;
-        };
+    fn certificate_selection_response(
+        &self,
+        cert: papers_document::CertificateInfo,
+        opts: crate::sign_digitally_dialog::PpsSignatureDisplayOptions,
+    ) {
+        let signature = papers_document::Signature::new(SignatureStatus::Invalid, &cert);
 
-        let signature =
-            papers_document::Signature::new(SignatureStatus::Invalid, &certificate_info);
-
-        let subject_common_name = certificate_info.subject_common_name().unwrap_or_default();
-        let time = glib::DateTime::now_local()
-            .unwrap()
-            .format_iso8601()
-            .unwrap();
-
-        signature.set_signature(
-            &formatx!(
-                gettext("Digitally signed by {}\nDate: {}"),
-                &subject_common_name,
-                time,
-            )
-            .expect("Wrong format in translated string"),
-        );
+        let subject_common_name = cert.subject_common_name().unwrap_or_default();
+        let text_parts = opts.build_text_parts(Some(&cert));
+        let signature_text = text_parts.join("\n");
+        signature.set_signature(&signature_text);
         signature.set_signature_left(&subject_common_name);
+
+        if let Some(image_path) = opts.visual_signature_path.as_ref() {
+            signature.set_image_path(image_path);
+        }
 
         self.signature.replace(Some(signature));
 
-        self.draw_rect_action();
+        if opts.visual_signature_path.is_some() {
+            self.draw_rect_action();
+        } else {
+            self.certificate_save_as_dialog();
+        }
     }
 
     pub(crate) fn create_certificate_selection(&self) {
@@ -532,97 +543,213 @@ impl imp::PpsDocumentView {
             .and_dynamic_cast_ref::<DocumentSignatures>()
             .map(|d| d.available_signing_certificates())
             .unwrap_or_default();
-        let dialog = adw::AlertDialog::new(Some(&gettext("Certificate Required")), None);
 
-        if !certs.is_empty() {
-            dialog.set_body(&gettext("Select signing certificate"));
-            dialog.add_response("select", &gettext("Select"));
-            dialog.set_response_appearance("select", adw::ResponseAppearance::Suggested);
-
-            dialog.add_response("cancel", &gettext("_Cancel"));
-            dialog.set_close_response("cancel");
-            dialog.set_default_response(Some("select"));
-
-            let list_box = gtk::ListBox::builder()
-                .selection_mode(gtk::SelectionMode::None)
-                .css_classes(["content"])
-                .build();
-
-            // Create dummy button to group with
-            let check_button_group = Some(gtk::CheckButton::new());
-            let mut first_cert = true;
-
-            for cert in certs {
-                let row = adw::ActionRow::builder()
-                    .title(cert.id().unwrap_or_default())
-                    .subtitle(cert.subject_common_name().unwrap_or_default())
-                    .build();
-
-                let check_button = gtk::CheckButton::builder()
-                    .valign(gtk::Align::Center)
-                    .build();
-
-                row.add_prefix(&check_button);
-                row.set_activatable_widget(Some(&check_button));
-
-                check_button.connect_toggled(glib::clone!(
-                    /* Keep a strong reference to check_button_group to avoid it being freed */
-                    #[strong(rename_to = group)]
-                    check_button_group,
-                    #[weak(rename_to = obj)]
-                    self,
-                    move |button| {
-                        /* make sure the strong reference to group is not disposed */
-                        let _ = group.as_ref().unwrap();
-                        if button.is_active() {
-                            let row = button
-                                .ancestor(adw::ActionRow::static_type())
-                                .and_downcast::<adw::ActionRow>()
-                                .unwrap();
-                            let nick = row.title();
-
-                            let document = obj
-                                .document()
-                                .and_dynamic_cast::<DocumentSignatures>()
-                                .unwrap();
-                            let info = document.certificate_info(&nick);
-
-                            obj.certificate_info.replace(info);
-                        }
-                    }
-                ));
-
-                check_button.set_group(check_button_group.as_ref());
-
-                if first_cert {
-                    check_button.set_active(true);
-                }
-
-                list_box.insert(&row, -1);
-                first_cert = false;
-            }
-
-            list_box.select_row(list_box.row_at_index(0).as_ref());
-            dialog.set_extra_child(Some(&list_box));
-
-            dialog.connect_response(
-                Some("select"),
-                glib::clone!(
-                    #[weak(rename_to = obj)]
-                    self,
-                    move |_, _| {
-                        obj.certificate_selection_response();
-                    }
-                ),
+        if certs.is_empty() {
+            let dialog = adw::AlertDialog::new(
+                Some(&gettext("Certificate Required")),
+                Some(&gettext("A certificate is required to sign this document")),
             );
-        } else {
-            dialog.set_body(&gettext("A certificate is required to sign this document"));
-            // show close if the certificate is null, or if no cert is found
             dialog.add_response("close", &gettext("_Close"));
             dialog.set_close_response("close");
+            dialog.present(Some(self.obj().as_ref()));
+            return;
         }
 
+        let document = self.document().unwrap();
+        let dialog = crate::sign_digitally_dialog::PpsSignDigitallyDialog::new(
+            self.signature_manager(),
+            &certs,
+            &document,
+        );
+
+        dialog.connect_closed(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            move |dlg| {
+                if !dlg.should_sign() {
+                    return;
+                }
+
+                if let Some(cert) = dlg.selected_certificate() {
+                    obj.certificate_selection_response(cert, dlg.display_options());
+                } else {
+                    log::warn!("No usable signing certificate found");
+                }
+            }
+        ));
+
         dialog.present(Some(self.obj().as_ref()));
+    }
+
+    pub(crate) fn open_sign_manually_dialog(&self) {
+        // Create dialog with the document view's signature manager
+        let dialog =
+            crate::sign_manually_dialog::PpsSignManuallyDialog::new(self.signature_manager());
+
+        dialog.present(Some(self.obj().as_ref()));
+    }
+
+    pub(super) fn apply_signature_to_document(
+        &self,
+        signature_id: &str,
+        page_index: i32,
+        point: Option<&papers_document::Point>,
+    ) {
+        log::info!("Applying signature to document: {}", signature_id);
+
+        // Get signature manager and signature metadata
+        let signature_manager = self.signature_manager();
+        let signature = signature_manager.get_signature(signature_id);
+
+        if let Some(sig) = signature {
+            log::info!(
+                "Found signature: {} ({}x{})",
+                sig.name,
+                sig.width,
+                sig.height
+            );
+
+            // Get signature file path
+            if let Some(sig_path) = signature_manager.get_signature_path(&sig.id) {
+                log::info!("Signature path: {}", sig_path.display());
+
+                // Load PNG file
+                match gdk::gdk_pixbuf::Pixbuf::from_file(&sig_path) {
+                    Ok(pixbuf) => {
+                        log::info!("Loaded signature image");
+
+                        log::info!("Adding signature to page: {}", page_index);
+
+                        let scale = (SIGNATURE_MAX_WIDTH / sig.width as f64)
+                            .min(SIGNATURE_MAX_HEIGHT / sig.height as f64);
+                        let scaled_width = sig.width as f64 * scale;
+                        let scaled_height = sig.height as f64 * scale;
+
+                        // Position at clicked point (centered) or bottom-right corner with margin
+                        let (x, y) = if let Some(pt) = point {
+                            (pt.x() - scaled_width / 2.0, pt.y() - scaled_height / 2.0)
+                        } else {
+                            let (page_width, page_height) = self
+                                .document()
+                                .map(|d| d.page_size(page_index))
+                                .unwrap_or((595.0, 842.0));
+                            (
+                                page_width - scaled_width - SIGNATURE_MARGIN,
+                                page_height - scaled_height - SIGNATURE_MARGIN,
+                            )
+                        };
+
+                        let color = gtk::gdk::RGBA::new(0.0, 0.0, 0.0, 0.0);
+
+                        log::info!(
+                            "Creating stamp annotation at ({}, {}) size {}x{}",
+                            x,
+                            y,
+                            scaled_width,
+                            scaled_height
+                        );
+
+                        // Convert Pixbuf to cairo surface FIRST
+                        match cairo_rs::ImageSurface::create(
+                            cairo_rs::Format::ARgb32,
+                            pixbuf.width(),
+                            pixbuf.height(),
+                        ) {
+                            Ok(img_surface) => {
+                                log::info!("Cairo surface created, creating context");
+                                let cr = match cairo_rs::Context::new(&img_surface) {
+                                    Ok(ctx) => ctx,
+                                    Err(e) => {
+                                        log::error!("Failed to create cairo context: {}", e);
+                                        let toast = adw::Toast::builder()
+                                            .title("Failed to create signature surface")
+                                            .timeout(3)
+                                            .build();
+                                        self.toast_overlay.add_toast(toast);
+                                        return;
+                                    }
+                                };
+
+                                log::info!("Context created, painting pixbuf");
+                                cr.set_source_pixbuf(&pixbuf, 0.0, 0.0);
+                                if let Err(e) = cr.paint() {
+                                    log::error!("Failed to paint pixbuf to surface: {}", e);
+                                    let toast = adw::Toast::builder()
+                                        .title("Failed to render signature")
+                                        .timeout(3)
+                                        .build();
+                                    self.toast_overlay.add_toast(toast);
+                                    return;
+                                }
+                                log::info!("Pixbuf painted successfully");
+
+                                let mut start_point = papers_document::Point::new();
+                                start_point.set_x(x);
+                                start_point.set_y(y);
+
+                                let mut end_point = papers_document::Point::new();
+                                end_point.set_x(x + scaled_width);
+                                end_point.set_y(y + scaled_height);
+
+                                let _annot = self.annots_context.add_annotation_sync(
+                                    page_index,
+                                    papers_document::AnnotationType::Stamp,
+                                    &start_point,
+                                    &end_point,
+                                    &color,
+                                    AddAnnotationData::Stamp(img_surface),
+                                );
+
+                                log::info!("Stamp annotation created at ({}, {})", x, y);
+
+                                // Save this signature as the last used
+                                if let Err(e) = self
+                                    .default_settings
+                                    .set_string("last-used-signature-id", signature_id)
+                                {
+                                    log::warn!("Failed to save last-used signature ID: {}", e);
+                                }
+
+                                let toast = adw::Toast::builder()
+                                    .title(format!(
+                                        "Signature \"{}\" added to page {}",
+                                        sig.name,
+                                        page_index + 1
+                                    ))
+                                    .timeout(3)
+                                    .build();
+                                self.toast_overlay.add_toast(toast);
+                            }
+                            Err(e) => {
+                                log::error!("Failed to create cairo surface: {}", e);
+                                let toast = adw::Toast::builder()
+                                    .title("Failed to create signature surface")
+                                    .timeout(3)
+                                    .build();
+                                self.toast_overlay.add_toast(toast);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("Failed to load signature image: {}", e);
+                        let toast = adw::Toast::builder()
+                            .title("Failed to load signature image")
+                            .timeout(3)
+                            .build();
+                        self.toast_overlay.add_toast(toast);
+                    }
+                }
+            } else {
+                log::error!("Failed to get signature path");
+                let toast = adw::Toast::builder()
+                    .title("Failed to load signature")
+                    .timeout(3)
+                    .build();
+                self.toast_overlay.add_toast(toast);
+            }
+        } else {
+            log::error!("Signature not found: {}", signature_id);
+        }
     }
 
     fn certificate_save_file(&self, path: impl AsRef<std::path::Path>) {
@@ -702,8 +829,6 @@ impl imp::PpsDocumentView {
                         if !e.matches(gio::IOErrorEnum::Cancelled) {
                             glib::g_warning!("", "Could not save signed file: {}", e.message());
                         }
-
-                        obj.certificate_info.take();
                     }
                 }
             }

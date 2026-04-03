@@ -1,0 +1,248 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsSignDigitallyDialog: Adw.Dialog {
+  title: _("Sign Digitally");
+  content-width: 350;
+  content-height: 750;
+
+  child: Adw.NavigationView navigation_view {
+    // PAGE 1: Main selection page
+    Adw.NavigationPage {
+      tag: "main";
+      title: _("Sign Digitally");
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          show-title: true;
+        }
+
+        content: Adw.ToastOverlay toast_overlay {
+          child: ScrolledWindow {
+            hscrollbar-policy: never;
+            vscrollbar-policy: automatic;
+
+            child: Box {
+              orientation: vertical;
+              spacing: 0;
+              // Section 1: Visible Signature
+              Adw.PreferencesGroup {
+                title: _("Visible Signature");
+                description: _("Can be freely placed in the document");
+                margin-start: 12;
+                margin-end: 12;
+                margin-top: 12;
+
+                $PpsDigitalSignatureChooser digital_signature_chooser {
+                  hexpand: true;
+                }
+              }
+
+              // Section 2: Signing Identity
+              Adw.PreferencesGroup {
+                title: _("Signing Identity");
+                description: _("Plug in a Smart Card, or choose a certificate file");
+                margin-start: 12;
+                margin-end: 12;
+                margin-top: 24;
+
+                ListBox certificate_list {
+                  selection-mode: none;
+
+                  styles [
+                    "boxed-list",
+                  ]
+
+                  Adw.ActionRow choose_file_row {
+                    title: _("Choose File");
+                    subtitle: _("Manually add a certificate file");
+
+                    [suffix]
+                    Button {
+                      valign: center;
+                      clicked => $on_choose_file_clicked() swapped;
+
+                      child: Adw.ButtonContent {
+                        icon-name: "document-open-symbolic";
+                        label: _("Choose");
+                      };
+
+                      styles [
+                        "flat",
+                      ]
+                    }
+                  }
+                }
+              }
+
+              // Sign Document button
+              Box {
+                orientation: vertical;
+                spacing: 6;
+                margin-top: 24;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+
+                Button sign_document_button {
+                  label: _("Sign Document");
+                  halign: center;
+                  clicked => $on_sign_document_clicked() swapped;
+
+                  styles [
+                    "suggested-action",
+                    "pill",
+                  ]
+                }
+              }
+            };
+          };
+        };
+      };
+    }
+
+    // PAGE 2: Edit Visible Signature
+    Adw.NavigationPage {
+      tag: "edit-visible-signature";
+      title: _("Edit Visible Signature");
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          show-title: true;
+        }
+
+        content: ScrolledWindow {
+          hscrollbar-policy: never;
+          vscrollbar-policy: automatic;
+          propagate-natural-height: true;
+
+          child: Box {
+            orientation: vertical;
+            spacing: 0;
+            // Preview of composed signature
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+
+              Box edit_signature_preview {
+                orientation: horizontal;
+                spacing: 12;
+                margin-top: 12;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+                valign: center;
+
+                styles [
+                  "card",
+                ]
+              }
+            }
+
+            // Visual signatures list
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+
+              $PpsVisualSignatureChooser edit_signature_chooser {
+                hexpand: true;
+                show-radio-buttons: true;
+                show-details: true;
+              }
+            }
+
+            // Metadata toggles
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 24;
+
+              Adw.SwitchRow toggle_name {
+                title: _("Name");
+                active: true;
+              }
+
+              Adw.SwitchRow toggle_distinguished_name {
+                title: _("Distinguished Name");
+              }
+
+              Adw.SwitchRow toggle_date {
+                title: _("Date");
+                active: true;
+              }
+
+              Adw.EntryRow location_entry {
+                title: _("Location");
+              }
+
+              Adw.EntryRow reason_entry {
+                title: _("Reason");
+              }
+            }
+
+            Adw.PreferencesGroup {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+
+              Adw.SwitchRow toggle_labels {
+                title: _("Labels");
+                active: true;
+              }
+            }
+
+            // Delete button
+            Box {
+              orientation: vertical;
+              margin-top: 24;
+              margin-bottom: 12;
+              margin-start: 12;
+              margin-end: 12;
+
+              Button delete_visible_signature_button {
+                label: _("Delete");
+                halign: center;
+                clicked => $on_delete_visible_signature_clicked() swapped;
+
+                styles [
+                  "destructive-action",
+                  "pill",
+                ]
+              }
+            }
+          };
+        };
+      };
+    }
+
+    // PAGE 3: New Signature Creation
+    Adw.NavigationPage {
+      tag: "new-signature";
+      title: _("New Signature");
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          show-title: true;
+        }
+
+        content: Box {
+          orientation: vertical;
+          spacing: 0;
+          margin-top: 12;
+          margin-bottom: 12;
+          margin-start: 12;
+          margin-end: 12;
+
+          $PpsSignatureDrawingWidget signature_drawing_widget {
+            hexpand: true;
+          }
+        };
+      };
+    }
+  };
+}

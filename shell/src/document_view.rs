@@ -62,6 +62,10 @@ mod imp {
         #[template_child]
         pub(super) annot_menu_child: TemplateChild<gtk::Box>,
         #[template_child]
+        pub(super) signature_menu: TemplateChild<gio::Menu>,
+        #[template_child]
+        pub(super) signature_menu_child: TemplateChild<gtk::Box>,
+        #[template_child]
         pub(super) annot_toolbar: TemplateChild<gtk::Box>,
         #[template_child]
         pub(super) zoom_toolbar: TemplateChild<gtk::Box>,
@@ -187,9 +191,10 @@ mod imp {
         #[template_child]
         pub(super) rect_small_alert: TemplateChild<adw::AlertDialog>,
         pub(super) signature: RefCell<Option<papers_document::Signature>>,
-        pub(super) certificate_info: RefCell<Option<papers_document::CertificateInfo>>,
         pub(super) signature_page: Cell<u32>,
         pub(super) signature_bounding_box: RefCell<Option<papers_document::Rectangle>>,
+        pub(super) signature_manager:
+            std::cell::OnceCell<crate::signature_manager::PpsSignatureManager>,
 
         // Job
         pub(super) save_job: RefCell<Option<papers_view::JobSave>>,

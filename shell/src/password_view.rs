@@ -156,7 +156,7 @@ mod imp {
             self.dialog.replace(Some(dialog));
 
             main.choose(
-                self.obj().as_ref().into(),
+                Some(self.obj().as_ref()),
                 gio::Cancellable::NONE,
                 glib::clone![
                     #[weak(rename_to = obj)]

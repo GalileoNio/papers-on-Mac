@@ -22,6 +22,7 @@ typedef struct
 	int page;
 	char *signature;
 	char *signature_left;
+	char *image_path;
 
 	PpsRectangle *rect;
 	GdkRGBA font_color;
@@ -58,6 +59,7 @@ pps_signature_finalize (GObject *object)
 	g_clear_pointer (&priv->password, g_free);
 	g_clear_pointer (&priv->signature, g_free);
 	g_clear_pointer (&priv->signature_left, g_free);
+	g_clear_pointer (&priv->image_path, g_free);
 	g_clear_pointer (&priv->rect, g_free);
 	g_clear_pointer (&priv->document_owner_password, g_free);
 	g_clear_pointer (&priv->document_user_password, g_free);
@@ -273,6 +275,24 @@ pps_signature_get_signature_left (PpsSignature *self)
 	PpsSignaturePrivate *priv = GET_SIG_PRIVATE (self);
 
 	return priv->signature_left;
+}
+
+void
+pps_signature_set_image_path (PpsSignature *self,
+                              const char *image_path)
+{
+	PpsSignaturePrivate *priv = GET_SIG_PRIVATE (self);
+
+	g_clear_pointer (&priv->image_path, g_free);
+	priv->image_path = g_strdup (image_path);
+}
+
+const char *
+pps_signature_get_image_path (PpsSignature *self)
+{
+	PpsSignaturePrivate *priv = GET_SIG_PRIVATE (self);
+
+	return priv->image_path;
 }
 
 const char *

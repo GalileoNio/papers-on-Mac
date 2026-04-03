@@ -178,6 +178,10 @@ typedef struct _PpsViewPrivate {
 	SigningInfo signing_info;
 	GtkEventController *signing_drag_gesture;
 
+	/* Stamp editing state */
+	PpsAnnotation *editing_stamp;
+	PpsAnnotation *hovered_stamp;
+
 	/* Widgets Factory */
 	PpsElementWidgetFactory *widget_factories[WIDGET_FACTORY_COUNT];
 } PpsViewPrivate;

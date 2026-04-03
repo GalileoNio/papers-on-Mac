@@ -23,6 +23,11 @@ blueprint_sources = [
   'pps-sidebar-links.blp',
   'pps-sidebar-thumbnails.blp',
   'pps-sidebar.blp',
+  'pps-signature-drawing-widget.blp',
+  'pps-digital-signature-chooser.blp',
+  'pps-sign-digitally-dialog.blp',
+  'pps-sign-manually-dialog.blp',
+  'pps-visual-signature-chooser.blp',
   'pps-window.blp',
 ]
 
