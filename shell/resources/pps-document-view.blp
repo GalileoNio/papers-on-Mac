@@ -757,6 +757,26 @@ template $PpsDocumentView: Adw.BreakpointBin {
         trigger: "<Ctrl>d";
         action: "action(doc.duplicate-stamp)";
       }
+
+      Shortcut {
+        trigger: "<Ctrl>c";
+        action: "action(doc.copy-stamp)";
+      }
+
+      Shortcut {
+        trigger: "<Ctrl>x";
+        action: "action(doc.cut-stamp)";
+      }
+
+      Shortcut {
+        trigger: "<Ctrl>v";
+        action: "action(doc.paste-stamp)";
+      }
+
+      Shortcut {
+        trigger: "Delete";
+        action: "action(doc.remove-annot)";
+      }
     }
   };
 }
@@ -1628,11 +1648,13 @@ menu view-popup-menu {
     item {
       label: _("_Copy");
       action: "doc.copy";
+      hidden-when: "action-disabled";
     }
 
     item {
       label: _("Select _All");
       action: "doc.select-all";
+      hidden-when: "action-disabled";
     }
   }
 
@@ -1674,8 +1696,26 @@ menu view-popup-menu {
     }
 
     item {
+      label: _("_Copy Signature");
+      action: "doc.copy-stamp";
+      hidden-when: "action-disabled";
+    }
+
+    item {
+      label: _("Cu_t Signature");
+      action: "doc.cut-stamp";
+      hidden-when: "action-disabled";
+    }
+
+    item {
       label: _("_Duplicate Signature");
       action: "doc.duplicate-stamp";
+      hidden-when: "action-disabled";
+    }
+
+    item {
+      label: _("_Paste Signature");
+      action: "doc.paste-stamp";
       hidden-when: "action-disabled";
     }
 

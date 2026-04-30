@@ -35,6 +35,8 @@ const GS_LAST_DOCUMENT_DIRECTORY: &str = "document-directory";
 const GS_LAST_PICTURES_DIRECTORY: &str = "pictures-directory";
 const GS_ALLOW_LINKS_CHANGE_ZOOM: &str = "allow-links-change-zoom";
 
+type StampClipboard = (cairo::ImageSurface, f64, f64, Option<String>);
+
 mod imp {
     use super::*;
 
@@ -197,6 +199,7 @@ mod imp {
         pub(super) signature_manager:
             std::cell::OnceCell<crate::signature_manager::PpsSignatureManager>,
         pub(super) last_stamp: RefCell<Option<(papers_document::Annotation, String, f64, f64)>>,
+        pub(super) stamp_clipboard: RefCell<Option<StampClipboard>>,
 
         // Job
         pub(super) save_job: RefCell<Option<papers_view::JobSave>>,
@@ -337,7 +340,16 @@ mod imp {
                         if is_stamp {
                             obj.annot.replace(annot);
                         }
+                        let can_remove = is_stamp
+                            && obj
+                                .document()
+                                .and_dynamic_cast::<papers_document::DocumentAnnotations>()
+                                .map(|d| d.can_remove_annotation())
+                                .unwrap_or_default();
                         obj.set_action_enabled("duplicate-stamp", is_stamp);
+                        obj.set_action_enabled("copy-stamp", is_stamp);
+                        obj.set_action_enabled("cut-stamp", is_stamp);
+                        obj.set_action_enabled("remove-annot", can_remove);
                     }
                 ),
             );

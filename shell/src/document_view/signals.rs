@@ -549,6 +549,8 @@ impl imp::PpsDocumentView {
 
         let is_stamp = annot.is_some_and(|a| a.is::<papers_document::AnnotationStamp>());
         self.set_action_enabled("duplicate-stamp", is_stamp);
+        self.set_action_enabled("copy-stamp", is_stamp);
+        self.set_action_enabled("cut-stamp", is_stamp);
         self.set_action_enabled("open-attachment", show_attachment);
         self.set_action_enabled("save-attachment", show_attachment);
 

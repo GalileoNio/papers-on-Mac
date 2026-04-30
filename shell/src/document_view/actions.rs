@@ -102,6 +102,10 @@ impl imp::PpsDocumentView {
         // Set enabled state for caret-navigation
         self.set_action_enabled("caret-navigation", self.view.supports_caret_navigation());
 
+        self.set_action_enabled("copy-stamp", false);
+        self.set_action_enabled("cut-stamp", false);
+        self.set_action_enabled("paste-stamp", self.stamp_clipboard.borrow().is_some());
+
         self.doc_restrictions_changed();
     }
 
@@ -408,6 +412,33 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, _, _| obj.view.copy()
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("copy-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_copy_stamp(false);
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("cut-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_copy_stamp(true);
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("paste-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_paste_stamp();
+                    }
                 ))
                 .build(),
             gio::ActionEntryBuilder::new("undo")
@@ -1316,6 +1347,93 @@ impl imp::PpsDocumentView {
         self.add_stamp_annotation(page, new_x1, new_y1, width, height, img_surface);
     }
 
+    fn cmd_copy_stamp(&self, cut: bool) {
+        let annot = match self.annot.borrow().clone() {
+            Some(a) => a,
+            None => return,
+        };
+        let stamp = match annot.dynamic_cast::<papers_document::AnnotationStamp>() {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        let surface = match Self::stamp_to_image_surface(&stamp) {
+            Some(s) => s,
+            None => return,
+        };
+
+        let area = stamp.area();
+        let w = area.x2() - area.x1();
+        let h = area.y2() - area.y1();
+
+        // Find the signature ID for this annotation by matching against last_stamp
+        let sig_id = self
+            .last_stamp
+            .borrow()
+            .as_ref()
+            .and_then(|(tracked, id, _, _)| {
+                if tracked == stamp.upcast_ref::<papers_document::Annotation>() {
+                    Some(id.clone())
+                } else {
+                    None
+                }
+            });
+
+        self.stamp_clipboard.replace(Some((surface, w, h, sig_id)));
+        self.set_action_enabled("paste-stamp", true);
+
+        if cut {
+            self.annots_context
+                .remove_annotation(stamp.upcast_ref::<papers_document::Annotation>());
+        }
+    }
+
+    fn cmd_paste_stamp(&self) {
+        let (surface, width, height, sig_id) = match self.stamp_clipboard.borrow().clone() {
+            Some(entry) => entry,
+            None => return,
+        };
+
+        let (view_x, view_y);
+        if let Some((px, py)) =
+            papers_document::Document::misc_get_pointer_position(&self.view.get())
+        {
+            view_x = px as f64;
+            view_y = py as f64;
+        } else {
+            let (_, rect) = self.view_popup.pointing_to();
+            view_x = rect.x() as f64;
+            view_y = rect.y() as f64;
+        }
+
+        let Some(doc_point) = self.view.document_point_for_view_point(view_x, view_y) else {
+            return;
+        };
+
+        let page = doc_point.page_index();
+        let pt = doc_point.point_on_page();
+
+        // If we know the signature ID, go through apply_signature_to_document so that
+        // last-placed-size memory is read and updated the same way as a normal insertion.
+        if let Some(ref id) = sig_id {
+            let mut center = papers_document::Point::new();
+            center.set_x(pt.x());
+            center.set_y(pt.y());
+            self.apply_signature_to_document(id, page, Some(&center));
+            return;
+        }
+
+        // Fallback for stamps without a known signature ID (e.g. duplicated stamps).
+        let Some(document) = self.document() else {
+            return;
+        };
+        let (page_width, page_height) = document.page_size(page);
+
+        let x1 = (pt.x() - width / 2.0).clamp(0.0, page_width - width);
+        let y1 = (pt.y() - height / 2.0).clamp(0.0, page_height - height);
+
+        self.add_stamp_annotation(page, x1, y1, width, height, surface);
+    }
+
     fn setup_signature_context_menu(&self) {
         let submenu = gio::Menu::new();
 
@@ -1404,7 +1522,6 @@ impl imp::PpsDocumentView {
                         .action_name("doc.add-manual-signature")
                         .action_target(&sig.id.to_variant())
                         .css_classes(vec!["flat"])
-                        .halign(gtk::Align::Start)
                         .build();
 
                     container.append(&button);
