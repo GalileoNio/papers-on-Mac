@@ -114,6 +114,10 @@ typedef struct _PpsViewPrivate {
 	AdwAnimation *scroll_animation_horizontal;
 	gboolean pending_scroll_animation;
 
+	/* Accumulated smooth-scroll delta for page navigation when the
+	 * page fits the view and continuous mode is disabled. */
+	gdouble page_nav_scroll_accum;
+
 	/* Current geometry */
 
 	gint start_page;

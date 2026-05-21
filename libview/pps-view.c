@@ -3568,6 +3568,38 @@ scroll_to_zoom_cb (GtkEventControllerScroll *self, gdouble dx, gdouble dy, GtkWi
 		return TRUE;
 	}
 
+	/* When continuous mode is off and the page already fits the view,
+	 * the surrounding GtkScrolledWindow has no overflow to scroll, so
+	 * a plain wheel scroll would be a no-op. Use it to flip pages
+	 * instead, matching Evince's behavior (issue #177). */
+	if (!pps_document_model_get_continuous (priv->model) &&
+	    pps_view_page_fits (view, GTK_ORIENTATION_VERTICAL)) {
+		gdouble delta = dy != 0 ? dy : dx;
+
+		if (delta == 0)
+			return FALSE;
+
+		if (gtk_event_controller_scroll_get_unit (self) == GDK_SCROLL_UNIT_SURFACE) {
+			/* Accumulate smooth-scroll deltas (touchpads) so a
+			 * single gesture does not skip multiple pages. */
+			priv->page_nav_scroll_accum += delta;
+			if (priv->page_nav_scroll_accum >= 1.0) {
+				pps_view_next_page (view);
+				priv->page_nav_scroll_accum = 0;
+			} else if (priv->page_nav_scroll_accum <= -1.0) {
+				pps_view_previous_page (view);
+				priv->page_nav_scroll_accum = 0;
+			}
+		} else {
+			priv->page_nav_scroll_accum = 0;
+			if (delta > 0)
+				pps_view_next_page (view);
+			else
+				pps_view_previous_page (view);
+		}
+		return TRUE;
+	}
+
 	return FALSE;
 }
 

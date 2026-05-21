@@ -23,6 +23,7 @@ template $PpsView: Widget {
 
   EventControllerScroll {
     flags: vertical;
+    propagation-phase: capture;
     scroll => $scroll_to_zoom_cb();
   }
 
