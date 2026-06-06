@@ -47,6 +47,8 @@ mod imp {
         pub(super) drag_start: Cell<Option<(f64, f64)>>,
         pub(super) undo_stack: RefCell<Vec<Vec<Stroke>>>,
         pub(super) redo_stack: RefCell<Vec<Vec<Stroke>>>,
+        // Cache of completed strokes + background, rebuilt when strokes change
+        pub(super) strokes_cache: RefCell<Option<cairo::ImageSurface>>,
     }
 
     #[glib::object_subclass]
@@ -280,6 +282,7 @@ mod imp {
                 #[weak(rename_to = imp)]
                 self,
                 move |_| {
+                    imp.invalidate_strokes_cache();
                     imp.drawing_area.queue_draw();
                 }
             ));
@@ -301,6 +304,7 @@ mod imp {
             };
 
             if did_undo {
+                self.invalidate_strokes_cache();
                 self.update_undo_redo_buttons();
                 self.update_placeholder_visibility();
                 self.drawing_area.queue_draw();
@@ -322,6 +326,7 @@ mod imp {
             };
 
             if did_redo {
+                self.invalidate_strokes_cache();
                 self.update_undo_redo_buttons();
                 self.update_placeholder_visibility();
                 self.drawing_area.queue_draw();
@@ -399,24 +404,18 @@ mod imp {
             Some(copy)
         }
 
-        /// Draw the signature on the canvas
-        fn draw_signature(&self, cr: &cairo::Context, width: i32, height: i32) {
-            // Clear background (transparent)
-            cr.set_operator(cairo::Operator::Clear);
-            let _ = cr.paint();
-            cr.set_operator(cairo::Operator::Over);
+        fn invalidate_strokes_cache(&self) {
+            self.strokes_cache.replace(None);
+        }
 
-            let display = self.drawing_area.display();
-            let is_dark = adw::StyleManager::for_display(&display).is_dark();
-
-            // Choose the correctly-colored pixbuf for the current theme
+        // Draw background pixbuf scaled to fit the canvas (shared by draw_signature and cache build)
+        fn render_background(&self, cr: &cairo::Context, width: i32, height: i32, is_dark: bool) {
             let pixbuf = if is_dark {
                 self.dark_background_pixbuf.borrow().clone()
             } else {
                 self.background_pixbuf.borrow().clone()
             };
 
-            // Draw background pixbuf first (if any), scaled to fit
             if let Some(pixbuf) = &pixbuf {
                 let img_width = pixbuf.width() as f64;
                 let img_height = pixbuf.height() as f64;
@@ -439,14 +438,47 @@ mod imp {
                 let _ = cr.paint();
                 cr.restore().unwrap();
             }
+        }
 
-            // Draw strokes on top
-            self.setup_cairo_style(cr, is_dark);
-            for stroke in &*self.strokes.borrow() {
-                Self::render_stroke(cr, stroke);
+        // Draw the signature on the canvas
+        fn draw_signature(&self, cr: &cairo::Context, width: i32, height: i32) {
+            cr.set_operator(cairo::Operator::Clear);
+            let _ = cr.paint();
+            cr.set_operator(cairo::Operator::Over);
+
+            let display = self.drawing_area.display();
+            let is_dark = adw::StyleManager::for_display(&display).is_dark();
+
+            // Rebuild cache if missing or canvas was resized
+            let cache_valid = self
+                .strokes_cache
+                .borrow()
+                .as_ref()
+                .map(|s| s.width() == width && s.height() == height)
+                .unwrap_or(false);
+
+            if !cache_valid
+                && let Ok(surface) =
+                    cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)
+            {
+                if let Ok(cache_cr) = cairo::Context::new(&surface) {
+                    self.render_background(&cache_cr, width, height, is_dark);
+                    self.setup_cairo_style(&cache_cr, is_dark);
+                    for stroke in &*self.strokes.borrow() {
+                        Self::render_stroke(&cache_cr, stroke);
+                    }
+                }
+                self.strokes_cache.replace(Some(surface));
             }
 
-            // Render current stroke (on top of everything)
+            // Blit cached completed strokes + background
+            if let Some(surface) = self.strokes_cache.borrow().as_ref() {
+                let _ = cr.set_source_surface(surface, 0.0, 0.0);
+                let _ = cr.paint();
+            }
+
+            // Draw only the live current stroke on top
+            self.setup_cairo_style(cr, is_dark);
             if let Some(stroke) = &*self.current_stroke.borrow() {
                 Self::render_stroke(cr, stroke);
             }
@@ -488,6 +520,7 @@ mod imp {
                 self.redo_stack.borrow_mut().clear();
             }
 
+            self.invalidate_strokes_cache();
             self.update_undo_redo_buttons();
             self.update_placeholder_visibility();
             self.drawing_area.queue_draw();
@@ -567,6 +600,7 @@ mod imp {
 
                                 log::debug!("File uploaded and processed successfully");
 
+                                imp.invalidate_strokes_cache();
                                 imp.update_placeholder_visibility();
                                 imp.drawing_area.queue_draw();
 
@@ -728,6 +762,7 @@ mod imp {
 
             self.undo_stack.borrow_mut().clear();
             self.redo_stack.borrow_mut().clear();
+            self.invalidate_strokes_cache();
             self.update_undo_redo_buttons();
             self.update_placeholder_visibility();
 
@@ -743,6 +778,7 @@ mod imp {
             *self.dark_background_pixbuf.borrow_mut() = Self::make_dark_pixbuf(&pixbuf);
             *self.background_pixbuf.borrow_mut() = Some(pixbuf);
 
+            self.invalidate_strokes_cache();
             self.update_placeholder_visibility();
             self.drawing_area.queue_draw();
 

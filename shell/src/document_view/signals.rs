@@ -633,8 +633,7 @@ impl imp::PpsDocumentView {
             #[weak(rename_to = obj)]
             self,
             move || {
-                // Do not clear annot here — view_menu_annot_popup updates it on every right-click,
-                // and keeping it allows Ctrl+D to work after the popup closes.
+                obj.annot.replace(None);
                 obj.link.replace(None);
                 obj.image.replace(None);
             }

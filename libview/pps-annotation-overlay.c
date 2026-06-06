@@ -439,6 +439,21 @@ pps_overlay_annotation_constructed (GObject *obj)
 	g_signal_connect_object (priv->annots_context, "annot-removed", G_CALLBACK (annot_removed), overlay, G_CONNECT_SWAPPED);
 }
 
+static void
+pps_overlay_annotation_area_changed (PpsAnnotation *annot,
+                                     GParamSpec *pspec,
+                                     PpsOverlayAnnotation *overlay)
+{
+	PpsOverlayAnnotationPrivate *priv = OVERLAY_GET_PRIVATE (overlay);
+
+	/* Skip during active drag/resize: the overlay calls queue_resize itself then,
+	 * and calling it here on every drag step would make other overlays jump. */
+	if (pps_document_model_get_annotation_editing_state (priv->model) & PPS_ANNOTATION_EDITING_STATE_STAMP)
+		return;
+
+	gtk_widget_queue_resize (gtk_widget_get_parent (GTK_WIDGET (overlay)));
+}
+
 static GObject *
 pps_overlay_annotation_constructor (GType type,
                                     guint n_construct_properties,
@@ -459,6 +474,12 @@ pps_overlay_annotation_constructor (GType type,
 	                  "notify::scale",
 	                  G_CALLBACK (pps_overlay_annotation_annot_prop_changed),
 	                  overlay);
+
+	if (PPS_IS_ANNOTATION_STAMP (priv->annotation)) {
+		g_signal_connect_object (priv->annotation, "notify::area",
+		                         G_CALLBACK (pps_overlay_annotation_area_changed),
+		                         overlay, 0);
+	}
 
 	/* Theming */
 	priv->css = gtk_css_provider_new ();

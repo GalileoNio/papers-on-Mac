@@ -801,7 +801,7 @@ impl imp::PpsDocumentView {
         annot.connect_area_notify(glib::clone!(
             #[strong]
             sig_id,
-            #[strong]
+            #[weak]
             signature_manager,
             move |annot| {
                 let area = annot.area();

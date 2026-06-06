@@ -561,7 +561,12 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, _, _| {
-                        if let Some(annot) = obj.annot.borrow().as_ref() {
+                        let annot = obj.annot.borrow().clone().or_else(|| {
+                            obj.model.property::<Option<papers_document::Annotation>>(
+                                "focused-annotation",
+                            )
+                        });
+                        if let Some(annot) = annot.as_ref() {
                             obj.annots_context.remove_annotation(annot);
 
                             // Show toast notification with undo button
@@ -1314,7 +1319,10 @@ impl imp::PpsDocumentView {
     fn cmd_duplicate_stamp(&self) {
         use papers_document::prelude::*;
 
-        let annot = match self.annot.borrow().clone() {
+        let annot = match self
+            .model
+            .property::<Option<papers_document::Annotation>>("focused-annotation")
+        {
             Some(a) => a,
             None => return,
         };
@@ -1348,7 +1356,10 @@ impl imp::PpsDocumentView {
     }
 
     fn cmd_copy_stamp(&self, cut: bool) {
-        let annot = match self.annot.borrow().clone() {
+        let annot = match self
+            .model
+            .property::<Option<papers_document::Annotation>>("focused-annotation")
+        {
             Some(a) => a,
             None => return,
         };

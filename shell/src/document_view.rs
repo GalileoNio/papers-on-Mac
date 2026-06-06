@@ -337,10 +337,7 @@ mod imp {
                         let is_stamp = annot
                             .as_ref()
                             .is_some_and(|a| a.is::<papers_document::AnnotationStamp>());
-                        if is_stamp {
-                            obj.annot.replace(annot);
-                        }
-                        let can_remove = is_stamp
+                        let can_remove = annot.is_some()
                             && obj
                                 .document()
                                 .and_dynamic_cast::<papers_document::DocumentAnnotations>()
