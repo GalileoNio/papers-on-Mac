@@ -191,7 +191,17 @@ template $PpsDocumentView: Adw.BreakpointBin {
       [top]
       Adw.HeaderBar header_bar {
         [title]
-        Adw.WindowTitle {}
+        Gtk.Button {
+          margin-start: 18;
+          margin-end: 18;
+          action-name: "doc.show-properties";
+
+          styles [
+            "flat",
+          ]
+
+          Adw.WindowTitle {}
+        }
 
         [start]
         ToggleButton sidebar_button {

@@ -1,0 +1,84 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsMetadataEditPage: Adw.NavigationPage {
+  title: _("Edit Metadata");
+  can-pop: bind template.modified inverted;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      show-end-title-buttons: bind template.modified inverted;
+
+      [start]
+      Button cancel_button {
+        label: _("Cancel");
+        clicked => $on_cancel_clicked() swapped;
+        visible: bind template.modified;
+      }
+
+      [end]
+      Button save_button {
+        label: _("Save");
+        clicked => $on_save_clicked() swapped;
+        visible: bind template.modified;
+
+        styles [
+          "suggested-action",
+        ]
+      }
+    }
+
+    content: ScrolledWindow {
+      propagate-natural-height: true;
+      propagate-natural-width: true;
+
+      Adw.Clamp {
+        Box {
+          orientation: vertical;
+          spacing: 18;
+          margin-start: 12;
+          margin-bottom: 24;
+          margin-end: 12;
+
+          Adw.PreferencesGroup content_group {
+            title: _("Content");
+            margin-top: 12;
+
+            Adw.EntryRow title_row {
+              title: _("Title");
+            }
+
+            Adw.EntryRow subject_row {
+              title: _("Subject");
+            }
+
+            Adw.EntryRow author_row {
+              title: _("Author");
+            }
+
+            Adw.EntryRow producer_row {
+              title: _("Producer");
+            }
+
+            Adw.EntryRow creator_row {
+              title: _("Creator");
+            }
+          }
+
+          Adw.PreferencesGroup time_group {
+            title: _("Date &amp; Time");
+
+            $PpsDateSelectionRow creation_row {
+              title: _("Created");
+            }
+
+            $PpsDateSelectionRow modification_row {
+              title: _("Modified");
+            }
+          }
+        }
+      }
+    };
+  };
+}

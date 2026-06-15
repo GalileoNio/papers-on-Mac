@@ -35,6 +35,7 @@ struct _TiffDocument {
 
 	gchar *uri;
 	GRWLock rwlock;
+	PpsDocumentInfo *info;
 };
 
 typedef struct _TiffDocumentClass TiffDocumentClass;
@@ -471,6 +472,10 @@ tiff_document_get_info (PpsDocument *document)
 	const void *data;
 	uint32_t size;
 
+	if (tiff_document->info) {
+		return g_object_ref (tiff_document->info);
+	}
+
 	info = pps_document_info_new ();
 
 	g_rw_lock_reader_lock (&tiff_document->rwlock);
@@ -481,7 +486,9 @@ tiff_document_get_info (PpsDocument *document)
 
 	g_rw_lock_reader_unlock (&tiff_document->rwlock);
 
-	return info;
+	tiff_document->info = g_steal_pointer (&info);
+
+	return g_object_ref (tiff_document->info);
 }
 
 static void

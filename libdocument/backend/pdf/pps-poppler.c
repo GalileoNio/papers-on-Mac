@@ -87,6 +87,8 @@ struct _PdfDocument {
 	gboolean missing_fonts;
 
 	PdfPrintContext *print_ctx;
+
+	PpsDocumentInfo *info;
 };
 
 static void pdf_document_security_iface_init (PpsDocumentSecurityInterface *iface);
@@ -581,72 +583,46 @@ static PpsDocumentInfo *
 pdf_document_get_info (PpsDocument *document)
 {
 	PpsDocumentInfo *info;
+	PdfDocument *pdf_doc = PDF_DOCUMENT (document);
+	guint n_pages;
 	PopplerPageLayout layout;
 	PopplerPageMode mode;
 	PopplerViewerPreferences view_prefs;
 	PopplerPermissions permissions;
+	gchar *format;
 	char *metadata = NULL;
 	gboolean linearized;
 	GDateTime *created_datetime = NULL;
 	GDateTime *modified_datetime = NULL;
-	gboolean has_javascript;
-	gint n_pages;
-	double paper_width = 0, paper_height = 0;
+	PpsDocumentLayout pps_layout = 0x0;
+	PpsDocumentMode pps_mode = 0x0;
+	PpsDocumentUIHints ui_hints = 0x0;
+	PpsDocumentPermissions pps_permissions = 0x0;
+
+	if (pdf_doc->info) {
+		return g_object_ref (pdf_doc->info);
+	}
 
 	info = pps_document_info_new ();
 
-	// Get all Poppler document data under the lock
 	g_object_get (PDF_DOCUMENT (document)->document,
-	              "title", &(info->title),
-	              "format", &(info->format),
-	              "author", &(info->author),
-	              "subject", &(info->subject),
-	              "keywords", &(info->keywords),
+	              "format", &format,
 	              "page-mode", &mode,
 	              "page-layout", &layout,
 	              "viewer-preferences", &view_prefs,
 	              "permissions", &permissions,
-	              "creator", &(info->creator),
-	              "producer", &(info->producer),
-	              "creation-datetime", &created_datetime,
-	              "mod-datetime", &modified_datetime,
 	              "linearized", &linearized,
 	              "metadata", &metadata,
 	              NULL);
 
-	n_pages = poppler_document_get_n_pages (PDF_DOCUMENT (document)->document);
-	has_javascript = poppler_document_has_javascript (PDF_DOCUMENT (document)->document);
-
-	if (n_pages > 0) {
-		PopplerPage *poppler_page = poppler_document_get_page (PDF_DOCUMENT (document)->document, 0);
-		poppler_page_get_size (poppler_page, &paper_width, &paper_height);
-		g_object_unref (poppler_page);
-	}
-
-	// Process all the data outside the lock
-	info->fields_mask |= PPS_DOCUMENT_INFO_LAYOUT |
-	                     PPS_DOCUMENT_INFO_START_MODE |
-	                     PPS_DOCUMENT_INFO_PERMISSIONS |
-	                     PPS_DOCUMENT_INFO_UI_HINTS |
-	                     PPS_DOCUMENT_INFO_LINEARIZED |
-	                     PPS_DOCUMENT_INFO_N_PAGES |
-	                     PPS_DOCUMENT_INFO_SECURITY |
-	                     PPS_DOCUMENT_INFO_PAPER_SIZE;
-
-	if (info->title)
-		info->fields_mask |= PPS_DOCUMENT_INFO_TITLE;
-	if (info->format)
-		info->fields_mask |= PPS_DOCUMENT_INFO_FORMAT;
-	if (info->author)
-		info->fields_mask |= PPS_DOCUMENT_INFO_AUTHOR;
-	if (info->subject)
-		info->fields_mask |= PPS_DOCUMENT_INFO_SUBJECT;
-	if (info->keywords)
-		info->fields_mask |= PPS_DOCUMENT_INFO_KEYWORDS;
-	if (info->creator)
-		info->fields_mask |= PPS_DOCUMENT_INFO_CREATOR;
-	if (info->producer)
-		info->fields_mask |= PPS_DOCUMENT_INFO_PRODUCER;
+	g_object_bind_property (pdf_doc->document, "title", info, "title", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "author", info, "author", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "subject", info, "subject", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "keywords", info, "keywords", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "creator", info, "creator", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "producer", info, "producer", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "creation-datetime", info, "creation-datetime", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+	g_object_bind_property (pdf_doc->document, "mod-datetime", info, "modified-datetime", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
 
 	pps_document_info_take_created_datetime (info, created_datetime);
 	pps_document_info_take_modified_datetime (info, modified_datetime);
@@ -656,96 +632,114 @@ pdf_document_get_info (PpsDocument *document)
 		g_free (metadata);
 	}
 
-	info->n_pages = n_pages;
+	n_pages = poppler_document_get_n_pages (pdf_doc->document);
+
+	pps_document_info_set_n_pages (info, n_pages);
 
 	if (n_pages > 0) {
+		PopplerPage *poppler_page;
+		double paper_width, paper_height;
+
+		poppler_page = poppler_document_get_page (PDF_DOCUMENT (document)->document, 0);
+		poppler_page_get_size (poppler_page, &paper_width, &paper_height);
+		g_object_unref (poppler_page);
+
 		// Convert to mm.
-		info->paper_width = paper_width / 72.0f * 25.4f;
-		info->paper_height = paper_height / 72.0f * 25.4f;
+		paper_width = paper_width / 72.0f * 25.4f;
+		paper_height = paper_height / 72.0f * 25.4f;
+
+		pps_document_info_set_paper_width (info, paper_width);
+		pps_document_info_set_paper_height (info, paper_height);
 	}
 
 	switch (layout) {
 	case POPPLER_PAGE_LAYOUT_SINGLE_PAGE:
-		info->layout = PPS_DOCUMENT_LAYOUT_SINGLE_PAGE;
+		pps_layout = PPS_DOCUMENT_LAYOUT_SINGLE_PAGE;
 		break;
 	case POPPLER_PAGE_LAYOUT_ONE_COLUMN:
-		info->layout = PPS_DOCUMENT_LAYOUT_ONE_COLUMN;
+		pps_layout = PPS_DOCUMENT_LAYOUT_ONE_COLUMN;
 		break;
 	case POPPLER_PAGE_LAYOUT_TWO_COLUMN_LEFT:
-		info->layout = PPS_DOCUMENT_LAYOUT_TWO_COLUMN_LEFT;
+		pps_layout = PPS_DOCUMENT_LAYOUT_TWO_COLUMN_LEFT;
 		break;
 	case POPPLER_PAGE_LAYOUT_TWO_COLUMN_RIGHT:
-		info->layout = PPS_DOCUMENT_LAYOUT_TWO_COLUMN_RIGHT;
+		pps_layout = PPS_DOCUMENT_LAYOUT_TWO_COLUMN_RIGHT;
 		break;
 	case POPPLER_PAGE_LAYOUT_TWO_PAGE_LEFT:
-		info->layout = PPS_DOCUMENT_LAYOUT_TWO_PAGE_LEFT;
+		pps_layout = PPS_DOCUMENT_LAYOUT_TWO_PAGE_LEFT;
 		break;
 	case POPPLER_PAGE_LAYOUT_TWO_PAGE_RIGHT:
-		info->layout = PPS_DOCUMENT_LAYOUT_TWO_PAGE_RIGHT;
+		pps_layout = PPS_DOCUMENT_LAYOUT_TWO_PAGE_RIGHT;
 		break;
 	default:
 		break;
 	}
+
+	pps_document_info_set_layout (info, pps_layout);
 
 	switch (mode) {
 	case POPPLER_PAGE_MODE_NONE:
-		info->mode = PPS_DOCUMENT_MODE_NONE;
+		pps_mode = PPS_DOCUMENT_MODE_NONE;
 		break;
 	case POPPLER_PAGE_MODE_USE_THUMBS:
-		info->mode = PPS_DOCUMENT_MODE_USE_THUMBS;
+		pps_mode = PPS_DOCUMENT_MODE_USE_THUMBS;
 		break;
 	case POPPLER_PAGE_MODE_USE_OC:
-		info->mode = PPS_DOCUMENT_MODE_USE_OC;
+		pps_mode = PPS_DOCUMENT_MODE_USE_OC;
 		break;
 	case POPPLER_PAGE_MODE_FULL_SCREEN:
-		info->mode = PPS_DOCUMENT_MODE_FULL_SCREEN;
+		pps_mode = PPS_DOCUMENT_MODE_FULL_SCREEN;
 		break;
 	case POPPLER_PAGE_MODE_USE_ATTACHMENTS:
-		info->mode = PPS_DOCUMENT_MODE_USE_ATTACHMENTS;
+		pps_mode = PPS_DOCUMENT_MODE_USE_ATTACHMENTS;
 	default:
 		break;
 	}
 
-	info->ui_hints = 0;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_TOOLBAR)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_TOOLBAR;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_MENUBAR)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_MENUBAR;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_WINDOWUI)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_WINDOWUI;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_FIT_WINDOW)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_FIT_WINDOW;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_CENTER_WINDOW)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_CENTER_WINDOW;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_DISPLAY_DOC_TITLE)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_DISPLAY_DOC_TITLE;
-	if (view_prefs & POPPLER_VIEWER_PREFERENCES_DIRECTION_RTL)
-		info->ui_hints |= PPS_DOCUMENT_UI_HINT_DIRECTION_RTL;
+	pps_document_info_set_start_mode (info, pps_mode);
 
-	info->permissions = 0;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_TOOLBAR)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_TOOLBAR;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_MENUBAR)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_MENUBAR;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_HIDE_WINDOWUI)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_HIDE_WINDOWUI;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_FIT_WINDOW)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_FIT_WINDOW;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_CENTER_WINDOW)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_CENTER_WINDOW;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_DISPLAY_DOC_TITLE)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_DISPLAY_DOC_TITLE;
+	if (view_prefs & POPPLER_VIEWER_PREFERENCES_DIRECTION_RTL)
+		ui_hints |= PPS_DOCUMENT_UI_HINT_DIRECTION_RTL;
+
+	pps_document_info_set_ui_hints (info, ui_hints);
+
 	if (permissions & POPPLER_PERMISSIONS_OK_TO_PRINT)
-		info->permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_PRINT;
+		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_PRINT;
 	if (permissions & POPPLER_PERMISSIONS_OK_TO_MODIFY)
-		info->permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_MODIFY;
+		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_MODIFY;
 	if (permissions & POPPLER_PERMISSIONS_OK_TO_COPY)
-		info->permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_COPY;
+		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_COPY;
 	if (permissions & POPPLER_PERMISSIONS_OK_TO_ADD_NOTES)
-		info->permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_ADD_NOTES;
+		pps_permissions |= PPS_DOCUMENT_PERMISSIONS_OK_TO_ADD_NOTES;
+
+	pps_document_info_set_permissions (info, pps_permissions);
 
 	if (pps_document_security_has_document_security (PPS_DOCUMENT_SECURITY (document))) {
 		/* translators: this is the document security state */
-		info->security = g_strdup (_ ("Yes"));
+		pps_document_info_set_security (info, _ ("Yes"));
 	} else {
 		/* translators: this is the document security state */
-		info->security = g_strdup (_ ("No"));
+		pps_document_info_set_security (info, _ ("No"));
 	}
 
-	info->linearized = linearized ? g_strdup (_ ("Yes")) : g_strdup (_ ("No"));
+	pps_document_info_set_linearized (info, linearized ? _ ("Yes") : _ ("No"));
+	pps_document_info_set_contains_js (info, poppler_document_has_javascript (pdf_doc->document) ? PPS_DOCUMENT_CONTAINS_JS_YES : PPS_DOCUMENT_CONTAINS_JS_NO);
 
-	info->contains_js = has_javascript ? PPS_DOCUMENT_CONTAINS_JS_YES : PPS_DOCUMENT_CONTAINS_JS_NO;
-	info->fields_mask |= PPS_DOCUMENT_INFO_CONTAINS_JS;
+	pdf_doc->info = g_steal_pointer (&info);
 
-	return info;
+	return g_object_ref (pdf_doc->info);
 }
 
 static gboolean

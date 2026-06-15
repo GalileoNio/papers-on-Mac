@@ -562,11 +562,19 @@ djvu_document_get_info (PpsDocument *document)
 
 	g_rw_lock_reader_lock (&djvu_document->rwlock);
 
+	if (djvu_document->info) {
+		info = g_object_ref (djvu_document->info);
+		g_rw_lock_reader_unlock (&djvu_document->rwlock);
+		return info;
+	}
+
 	info = pps_document_info_new ();
 
 	anno = ddjvu_document_get_anno (djvu_document->d_document, 1);
 	if (anno == miniexp_nil) {
 		ddjvu_miniexp_release (djvu_document->d_document, anno);
+		djvu_document->info = g_steal_pointer (&info);
+		info = g_object_ref (djvu_document->info);
 		g_rw_lock_reader_unlock (&djvu_document->rwlock);
 		return info;
 	}
@@ -578,6 +586,8 @@ djvu_document_get_info (PpsDocument *document)
 
 	ddjvu_miniexp_release (djvu_document->d_document, anno);
 
+	djvu_document->info = g_steal_pointer (&info);
+	info = g_object_ref (djvu_document->info);
 	g_rw_lock_reader_unlock (&djvu_document->rwlock);
 
 	return info;

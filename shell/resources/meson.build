@@ -4,8 +4,10 @@ resources_conf.set('APP_ID', app_id)
 blueprint_sources = [
   'pps-annotation-properties-dialog.blp',
   'pps-document-view.blp',
+  'pps-date-selection-row.blp',
   'pps-find-sidebar.blp',
   'pps-loader-view.blp',
+  'pps-metadata-edit-page.blp',
   'pps-page-selector.blp',
   'pps-password-dialog.blp',
   'pps-password-view.blp',

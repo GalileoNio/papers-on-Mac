@@ -8,6 +8,7 @@ use config::GETTEXT_PACKAGE;
 
 mod annotation_properties_dialog;
 mod application;
+mod date_selection_row;
 mod deps;
 mod document_view;
 mod file_monitor;
@@ -16,6 +17,7 @@ mod ink_transformation;
 #[cfg(feature = "with-keyring")]
 mod keyring;
 mod loader_view;
+mod metadata_edit_page;
 mod page_selector;
 mod password_view;
 mod progress_message_area;

@@ -1,0 +1,54 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsDateSelectionRow: Adw.ActionRow {
+  [suffix]
+  Button {
+    tooltip-text: _("Remove Date");
+    icon-name: "entry-clear-symbolic";
+    valign: center;
+    action-name: "date-row.clear";
+
+    styles [
+      "flat",
+    ]
+  }
+
+  [suffix]
+  MenuButton {
+    tooltip-text: _("Show Calendar");
+    valign: center;
+
+    styles [
+      "flat",
+    ]
+
+    popover: Popover calendar_popover {
+      Box {
+        orientation: vertical;
+        spacing: 6;
+
+        Calendar calendar {}
+
+        Box {
+          orientation: horizontal;
+          homogeneous: true;
+
+          styles [
+            "linked",
+          ]
+
+          Button {
+            label: _("Today");
+            action-name: "date-row.today";
+          }
+
+          Button {
+            label: _("Tomorrow");
+            action-name: "date-row.tomorrow";
+          }
+        }
+      }
+    };
+  }
+}

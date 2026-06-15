@@ -191,27 +191,6 @@ pub const PPS_MAJOR_VERSION: c_int = 50;
 pub const PPS_MINOR_VERSION: c_int = 0;
 
 // Flags
-pub type PpsDocumentInfoFields = c_uint;
-pub const PPS_DOCUMENT_INFO_TITLE: PpsDocumentInfoFields = 1;
-pub const PPS_DOCUMENT_INFO_FORMAT: PpsDocumentInfoFields = 2;
-pub const PPS_DOCUMENT_INFO_AUTHOR: PpsDocumentInfoFields = 4;
-pub const PPS_DOCUMENT_INFO_SUBJECT: PpsDocumentInfoFields = 8;
-pub const PPS_DOCUMENT_INFO_KEYWORDS: PpsDocumentInfoFields = 16;
-pub const PPS_DOCUMENT_INFO_LAYOUT: PpsDocumentInfoFields = 32;
-pub const PPS_DOCUMENT_INFO_CREATOR: PpsDocumentInfoFields = 64;
-pub const PPS_DOCUMENT_INFO_PRODUCER: PpsDocumentInfoFields = 128;
-pub const PPS_DOCUMENT_INFO_CREATION_DATETIME: PpsDocumentInfoFields = 256;
-pub const PPS_DOCUMENT_INFO_MOD_DATETIME: PpsDocumentInfoFields = 512;
-pub const PPS_DOCUMENT_INFO_LINEARIZED: PpsDocumentInfoFields = 1024;
-pub const PPS_DOCUMENT_INFO_START_MODE: PpsDocumentInfoFields = 2048;
-pub const PPS_DOCUMENT_INFO_UI_HINTS: PpsDocumentInfoFields = 4096;
-pub const PPS_DOCUMENT_INFO_PERMISSIONS: PpsDocumentInfoFields = 8192;
-pub const PPS_DOCUMENT_INFO_N_PAGES: PpsDocumentInfoFields = 16384;
-pub const PPS_DOCUMENT_INFO_SECURITY: PpsDocumentInfoFields = 32768;
-pub const PPS_DOCUMENT_INFO_PAPER_SIZE: PpsDocumentInfoFields = 65536;
-pub const PPS_DOCUMENT_INFO_LICENSE: PpsDocumentInfoFields = 131072;
-pub const PPS_DOCUMENT_INFO_CONTAINS_JS: PpsDocumentInfoFields = 262144;
-
 pub type PpsDocumentLoadFlags = c_uint;
 pub const PPS_DOCUMENT_LOAD_FLAG_NONE: PpsDocumentLoadFlags = 0;
 pub const PPS_DOCUMENT_LOAD_FLAG_NO_CACHE: PpsDocumentLoadFlags = 1;
@@ -709,54 +688,14 @@ impl ::std::fmt::Debug for PpsDocumentImagesInterface {
 
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct PpsDocumentInfo {
-    pub title: *mut c_char,
-    pub format: *mut c_char,
-    pub author: *mut c_char,
-    pub subject: *mut c_char,
-    pub keywords: *mut c_char,
-    pub creator: *mut c_char,
-    pub producer: *mut c_char,
-    pub linearized: *mut c_char,
-    pub security: *mut c_char,
-    pub creation_datetime: *mut glib::GDateTime,
-    pub modified_datetime: *mut glib::GDateTime,
-    pub layout: PpsDocumentLayout,
-    pub mode: PpsDocumentMode,
-    pub ui_hints: c_uint,
-    pub permissions: c_uint,
-    pub n_pages: c_int,
-    pub paper_height: c_double,
-    pub paper_width: c_double,
-    pub license: *mut PpsDocumentLicense,
-    pub contains_js: PpsDocumentContainsJS,
-    pub fields_mask: c_uint,
+pub struct PpsDocumentInfoClass {
+    pub parent_class: gobject::GObjectClass,
 }
 
-impl ::std::fmt::Debug for PpsDocumentInfo {
+impl ::std::fmt::Debug for PpsDocumentInfoClass {
     fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
-        f.debug_struct(&format!("PpsDocumentInfo @ {self:p}"))
-            .field("title", &self.title)
-            .field("format", &self.format)
-            .field("author", &self.author)
-            .field("subject", &self.subject)
-            .field("keywords", &self.keywords)
-            .field("creator", &self.creator)
-            .field("producer", &self.producer)
-            .field("linearized", &self.linearized)
-            .field("security", &self.security)
-            .field("creation_datetime", &self.creation_datetime)
-            .field("modified_datetime", &self.modified_datetime)
-            .field("layout", &self.layout)
-            .field("mode", &self.mode)
-            .field("ui_hints", &self.ui_hints)
-            .field("permissions", &self.permissions)
-            .field("n_pages", &self.n_pages)
-            .field("paper_height", &self.paper_height)
-            .field("paper_width", &self.paper_width)
-            .field("license", &self.license)
-            .field("contains_js", &self.contains_js)
-            .field("fields_mask", &self.fields_mask)
+        f.debug_struct(&format!("PpsDocumentInfoClass @ {self:p}"))
+            .field("parent_class", &self.parent_class)
             .finish()
     }
 }
@@ -1646,6 +1585,20 @@ impl ::std::fmt::Debug for PpsDocument {
     }
 }
 
+#[repr(C)]
+#[allow(dead_code)]
+pub struct PpsDocumentInfo {
+    _data: [u8; 0],
+    _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+}
+
+impl ::std::fmt::Debug for PpsDocumentInfo {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter) -> ::std::fmt::Result {
+        f.debug_struct(&format!("PpsDocumentInfo @ {self:p}"))
+            .finish()
+    }
+}
+
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct PpsFontDescription {
@@ -2246,11 +2199,6 @@ unsafe extern "C" {
     pub fn pps_transition_effect_type_get_type() -> GType;
 
     //=========================================================================
-    // PpsDocumentInfoFields
-    //=========================================================================
-    pub fn pps_document_info_fields_get_type() -> GType;
-
-    //=========================================================================
     // PpsDocumentLoadFlags
     //=========================================================================
     pub fn pps_document_load_flags_get_type() -> GType;
@@ -2288,87 +2236,6 @@ unsafe extern "C" {
     pub fn pps_document_backend_info_copy(
         info: *mut PpsDocumentBackendInfo,
     ) -> *mut PpsDocumentBackendInfo;
-
-    //=========================================================================
-    // PpsDocumentInfo
-    //=========================================================================
-    pub fn pps_document_info_get_type() -> GType;
-    pub fn pps_document_info_new() -> *mut PpsDocumentInfo;
-    pub fn pps_document_info_author(
-        info: *const PpsDocumentInfo,
-        author: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_contains_js(
-        info: *const PpsDocumentInfo,
-        contains_js: *mut PpsDocumentContainsJS,
-    ) -> gboolean;
-    pub fn pps_document_info_copy(info: *const PpsDocumentInfo) -> *mut PpsDocumentInfo;
-    pub fn pps_document_info_creator(
-        info: *const PpsDocumentInfo,
-        creator: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_format(
-        info: *const PpsDocumentInfo,
-        format: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_free(info: *mut PpsDocumentInfo);
-    pub fn pps_document_info_get_created_datetime(
-        info: *const PpsDocumentInfo,
-    ) -> *mut glib::GDateTime;
-    pub fn pps_document_info_get_modified_datetime(
-        info: *const PpsDocumentInfo,
-    ) -> *mut glib::GDateTime;
-    pub fn pps_document_info_keywords(
-        info: *const PpsDocumentInfo,
-        keywords: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_license(
-        info: *const PpsDocumentInfo,
-        license: *mut *mut PpsDocumentLicense,
-    ) -> gboolean;
-    pub fn pps_document_info_linearized(
-        info: *const PpsDocumentInfo,
-        linearized: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_pages(info: *const PpsDocumentInfo, pages: *mut c_int) -> gboolean;
-    pub fn pps_document_info_permissions(
-        info: *const PpsDocumentInfo,
-        permissions: *mut PpsDocumentPermissions,
-    ) -> gboolean;
-    pub fn pps_document_info_producer(
-        info: *const PpsDocumentInfo,
-        producer: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_regular_paper_size(info: *const PpsDocumentInfo) -> *mut c_char;
-    pub fn pps_document_info_security(
-        info: *const PpsDocumentInfo,
-        security: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_set_from_xmp(
-        info: *mut PpsDocumentInfo,
-        xmp: *const c_char,
-        size: ssize_t,
-    ) -> gboolean;
-    pub fn pps_document_info_start_mode(
-        info: *const PpsDocumentInfo,
-        mode: *mut PpsDocumentMode,
-    ) -> gboolean;
-    pub fn pps_document_info_subject(
-        info: *const PpsDocumentInfo,
-        subject: *mut *mut c_char,
-    ) -> gboolean;
-    pub fn pps_document_info_take_created_datetime(
-        info: *mut PpsDocumentInfo,
-        datetime: *mut glib::GDateTime,
-    );
-    pub fn pps_document_info_take_modified_datetime(
-        info: *mut PpsDocumentInfo,
-        datetime: *mut glib::GDateTime,
-    );
-    pub fn pps_document_info_title(
-        info: *const PpsDocumentInfo,
-        title: *mut *mut c_char,
-    ) -> gboolean;
 
     //=========================================================================
     // PpsDocumentLicense
@@ -2857,6 +2724,121 @@ unsafe extern "C" {
     ) -> gboolean;
     pub fn pps_document_set_modified(document: *mut PpsDocument, modified: gboolean);
     pub fn pps_document_setup_cache(document: *mut PpsDocument);
+
+    //=========================================================================
+    // PpsDocumentInfo
+    //=========================================================================
+    pub fn pps_document_info_get_type() -> GType;
+    pub fn pps_document_info_new() -> *mut PpsDocumentInfo;
+    pub fn pps_document_info_author(
+        info: *const PpsDocumentInfo,
+        author: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_contains_js(
+        info: *const PpsDocumentInfo,
+        contains_js: *mut PpsDocumentContainsJS,
+    ) -> gboolean;
+    pub fn pps_document_info_creator(
+        info: *const PpsDocumentInfo,
+        creator: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_format(
+        info: *const PpsDocumentInfo,
+        format: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_free(info: *mut PpsDocumentInfo);
+    pub fn pps_document_info_get_created_datetime(
+        info: *const PpsDocumentInfo,
+    ) -> *mut glib::GDateTime;
+    pub fn pps_document_info_get_modified_datetime(
+        info: *const PpsDocumentInfo,
+    ) -> *mut glib::GDateTime;
+    pub fn pps_document_info_keywords(
+        info: *const PpsDocumentInfo,
+        keywords: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_license(
+        info: *const PpsDocumentInfo,
+        license: *mut *mut PpsDocumentLicense,
+    ) -> gboolean;
+    pub fn pps_document_info_linearized(
+        info: *const PpsDocumentInfo,
+        linearized: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_pages(info: *const PpsDocumentInfo, pages: *mut c_int) -> gboolean;
+    pub fn pps_document_info_permissions(
+        info: *const PpsDocumentInfo,
+        permissions: *mut PpsDocumentPermissions,
+    ) -> gboolean;
+    pub fn pps_document_info_producer(
+        info: *const PpsDocumentInfo,
+        producer: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_regular_paper_size(info: *const PpsDocumentInfo) -> *mut c_char;
+    pub fn pps_document_info_security(
+        info: *const PpsDocumentInfo,
+        security: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_set_author(info: *mut PpsDocumentInfo, author: *const c_char);
+    pub fn pps_document_info_set_contains_js(
+        info: *mut PpsDocumentInfo,
+        contains_js: PpsDocumentContainsJS,
+    );
+    pub fn pps_document_info_set_created_datetime(
+        info: *mut PpsDocumentInfo,
+        datetime: *mut glib::GDateTime,
+    );
+    pub fn pps_document_info_set_creator(info: *mut PpsDocumentInfo, creator: *const c_char);
+    pub fn pps_document_info_set_format(info: *mut PpsDocumentInfo, format: *const c_char);
+    pub fn pps_document_info_set_from_xmp(
+        info: *mut PpsDocumentInfo,
+        xmp: *const c_char,
+        size: ssize_t,
+    ) -> gboolean;
+    pub fn pps_document_info_set_keywords(info: *mut PpsDocumentInfo, keywords: *const c_char);
+    pub fn pps_document_info_set_layout(info: *mut PpsDocumentInfo, layout: PpsDocumentLayout);
+    pub fn pps_document_info_set_linearized(info: *mut PpsDocumentInfo, linearized: *const c_char);
+    pub fn pps_document_info_set_modified_datetime(
+        info: *mut PpsDocumentInfo,
+        datetime: *mut glib::GDateTime,
+    );
+    pub fn pps_document_info_set_n_pages(info: *mut PpsDocumentInfo, n_pages: c_uint);
+    pub fn pps_document_info_set_paper_height(info: *mut PpsDocumentInfo, paper_height: c_double);
+    pub fn pps_document_info_set_paper_width(info: *mut PpsDocumentInfo, paper_width: c_double);
+    pub fn pps_document_info_set_permissions(
+        info: *mut PpsDocumentInfo,
+        permissions: PpsDocumentPermissions,
+    );
+    pub fn pps_document_info_set_producer(info: *mut PpsDocumentInfo, producer: *const c_char);
+    pub fn pps_document_info_set_security(info: *mut PpsDocumentInfo, security: *const c_char);
+    pub fn pps_document_info_set_start_mode(info: *mut PpsDocumentInfo, mode: PpsDocumentMode);
+    pub fn pps_document_info_set_subject(info: *mut PpsDocumentInfo, subject: *const c_char);
+    pub fn pps_document_info_set_title(info: *mut PpsDocumentInfo, title: *const c_char);
+    pub fn pps_document_info_set_ui_hints(info: *mut PpsDocumentInfo, hints: PpsDocumentUIHints);
+    pub fn pps_document_info_start_mode(
+        info: *const PpsDocumentInfo,
+        mode: *mut PpsDocumentMode,
+    ) -> gboolean;
+    pub fn pps_document_info_subject(
+        info: *const PpsDocumentInfo,
+        subject: *mut *mut c_char,
+    ) -> gboolean;
+    pub fn pps_document_info_take_created_datetime(
+        info: *mut PpsDocumentInfo,
+        datetime: *mut glib::GDateTime,
+    );
+    pub fn pps_document_info_take_license(
+        info: *mut PpsDocumentInfo,
+        license: *mut PpsDocumentLicense,
+    );
+    pub fn pps_document_info_take_modified_datetime(
+        info: *mut PpsDocumentInfo,
+        datetime: *mut glib::GDateTime,
+    );
+    pub fn pps_document_info_title(
+        info: *const PpsDocumentInfo,
+        title: *mut *mut c_char,
+    ) -> gboolean;
 
     //=========================================================================
     // PpsFontDescription

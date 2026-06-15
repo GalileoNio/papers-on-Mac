@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "pps-document-info.h"
+#include "pps-document-type-builtins.h"
 #include "pps-xmp.h"
 
 #ifdef HAVE__NL_MEASUREMENT_MEASUREMENT
@@ -20,7 +21,129 @@
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
 
-G_DEFINE_BOXED_TYPE (PpsDocumentInfo, pps_document_info, pps_document_info_copy, pps_document_info_free)
+struct _PpsDocumentInfo {
+	GObject parent;
+
+	char *title;
+	char *format; /* eg, "pdf-1.5" */
+	char *author;
+	char *subject;
+	char *keywords;
+	char *creator;
+	char *producer;
+	char *linearized;
+	char *security;
+	GDateTime *creation_datetime;
+	GDateTime *modified_datetime;
+	gint layout;
+	gint mode;
+	guint ui_hints;
+	guint permissions;
+	int n_pages;
+	double paper_height;
+	double paper_width;
+
+	PpsDocumentLicense *license;
+	gint contains_js; /* whether it contains any javascript */
+};
+
+G_DEFINE_TYPE (PpsDocumentInfo, pps_document_info, G_TYPE_OBJECT);
+
+enum {
+	PROP_0,
+	PROP_TITLE,
+	PROP_AUTHOR,
+	PROP_SUBJECT,
+	PROP_KEYWORDS,
+	PROP_CREATOR,
+	PROP_PRODUCER,
+	PROP_CREATION_DATETIME,
+	PROP_MODIFIED_DATETIME,
+	N_PROPS
+};
+
+static void
+pps_document_info_init (PpsDocumentInfo *self)
+{
+	self->mode = self->contains_js = self->layout = -1;
+}
+
+static void
+pps_document_info_get_property (GObject *object,
+                                guint prop_id,
+                                GValue *value,
+                                GParamSpec *pspec)
+{
+	PpsDocumentInfo *info = PPS_DOCUMENT_INFO (object);
+	switch (prop_id) {
+	case PROP_TITLE:
+		g_value_set_string (value, info->title);
+		break;
+	case PROP_AUTHOR:
+		g_value_set_string (value, info->author);
+		break;
+	case PROP_SUBJECT:
+		g_value_set_string (value, info->subject);
+		break;
+	case PROP_KEYWORDS:
+		g_value_set_string (value, info->keywords);
+		break;
+	case PROP_CREATOR:
+		g_value_set_string (value, info->creator);
+		break;
+	case PROP_PRODUCER:
+		g_value_set_string (value, info->producer);
+		break;
+		break;
+	case PROP_CREATION_DATETIME:
+		g_value_set_boxed (value, info->creation_datetime);
+		break;
+	case PROP_MODIFIED_DATETIME:
+		g_value_set_boxed (value, info->modified_datetime);
+		break;
+	default:
+		G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+		break;
+	}
+}
+
+static void
+pps_document_info_set_property (GObject *object,
+                                guint prop_id,
+                                const GValue *value,
+                                GParamSpec *pspec)
+{
+	PpsDocumentInfo *info = PPS_DOCUMENT_INFO (object);
+	switch (prop_id) {
+	case PROP_TITLE:
+		pps_document_info_set_title (info, g_value_get_string (value));
+		break;
+	case PROP_AUTHOR:
+		pps_document_info_set_author (info, g_value_get_string (value));
+		break;
+	case PROP_SUBJECT:
+		pps_document_info_set_subject (info, g_value_get_string (value));
+		break;
+	case PROP_CREATOR:
+		pps_document_info_set_creator (info, g_value_get_string (value));
+		break;
+	case PROP_PRODUCER:
+		pps_document_info_set_producer (info, g_value_get_string (value));
+		break;
+	case PROP_KEYWORDS:
+		pps_document_info_set_keywords (info, g_value_get_string (value));
+		break;
+	case PROP_CREATION_DATETIME:
+		pps_document_info_set_created_datetime (info, g_value_get_boxed (value));
+		break;
+	case PROP_MODIFIED_DATETIME:
+		pps_document_info_set_created_datetime (info, g_value_get_boxed (value));
+		break;
+	default:
+		G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+		break;
+	}
+}
 
 /**
  * pps_document_info_new:
@@ -30,76 +153,102 @@ G_DEFINE_BOXED_TYPE (PpsDocumentInfo, pps_document_info, pps_document_info_copy,
 PpsDocumentInfo *
 pps_document_info_new (void)
 {
-	return g_new0 (PpsDocumentInfo, 1);
+	return g_object_new (PPS_TYPE_DOCUMENT_INFO, NULL);
 }
 
-/**
- * pps_document_info_copy:
- * @info: a #PpsDocumentInfo
- *
- * Returns: (transfer full): a copy of @info
- */
-PpsDocumentInfo *
-pps_document_info_copy (const PpsDocumentInfo *info)
+static void
+pps_document_info_dispose (GObject *object)
 {
-	PpsDocumentInfo *copy;
+	PpsDocumentInfo *info = PPS_DOCUMENT_INFO (object);
 
-	g_return_val_if_fail (info != NULL, NULL);
-
-	copy = pps_document_info_new ();
-
-	copy->title = g_strdup (info->title);
-	copy->format = g_strdup (info->format);
-	copy->author = g_strdup (info->author);
-	copy->subject = g_strdup (info->subject);
-	copy->keywords = g_strdup (info->keywords);
-	copy->security = g_strdup (info->security);
-	copy->creator = g_strdup (info->creator);
-	copy->producer = g_strdup (info->producer);
-	copy->linearized = g_strdup (info->linearized);
-
-	copy->creation_datetime = g_date_time_ref (info->creation_datetime);
-	copy->modified_datetime = g_date_time_ref (info->modified_datetime);
-
-	copy->layout = info->layout;
-	copy->mode = info->mode;
-	copy->ui_hints = info->ui_hints;
-	copy->permissions = info->permissions;
-	copy->n_pages = info->n_pages;
-	copy->license = pps_document_license_copy (info->license);
-
-	copy->fields_mask = info->fields_mask;
-
-	return copy;
-}
-
-/**
- * pps_document_info_free:
- * @info: (transfer full): a #PpsDocumentInfo
- *
- * Frees @info.
- */
-void
-pps_document_info_free (PpsDocumentInfo *info)
-{
-	if (info == NULL)
-		return;
-
-	g_free (info->title);
-	g_free (info->format);
-	g_free (info->author);
-	g_free (info->subject);
-	g_free (info->keywords);
-	g_free (info->creator);
-	g_free (info->producer);
-	g_free (info->linearized);
-	g_free (info->security);
-	pps_document_license_free (info->license);
+	g_clear_pointer (&info->title, g_free);
+	g_clear_pointer (&info->format, g_free);
+	g_clear_pointer (&info->author, g_free);
+	g_clear_pointer (&info->subject, g_free);
+	g_clear_pointer (&info->keywords, g_free);
+	g_clear_pointer (&info->creator, g_free);
+	g_clear_pointer (&info->producer, g_free);
+	g_clear_pointer (&info->linearized, g_free);
+	g_clear_pointer (&info->security, g_free);
+	g_clear_pointer (&info->license, pps_document_license_free);
 
 	g_clear_pointer (&info->creation_datetime, g_date_time_unref);
 	g_clear_pointer (&info->modified_datetime, g_date_time_unref);
 
-	g_free (info);
+	G_OBJECT_CLASS (pps_document_info_parent_class)->dispose (object);
+}
+
+static void
+pps_document_info_class_init (PpsDocumentInfoClass *klass)
+{
+	GObjectClass *object_class = G_OBJECT_CLASS (klass);
+	object_class->set_property = pps_document_info_set_property;
+	object_class->get_property = pps_document_info_get_property;
+	object_class->dispose = pps_document_info_dispose;
+
+	g_object_class_install_property (object_class, PROP_TITLE,
+	                                 g_param_spec_string ("title", "title",
+	                                                      "The title of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_AUTHOR,
+	                                 g_param_spec_string ("author", "author",
+	                                                      "The author of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_SUBJECT,
+	                                 g_param_spec_string ("subject", "subject",
+	                                                      "The subject of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_KEYWORDS,
+	                                 g_param_spec_string ("keywords", "keywords",
+	                                                      "The keywords of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_CREATOR,
+	                                 g_param_spec_string ("creator", "creator",
+	                                                      "The creator of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_PRODUCER,
+	                                 g_param_spec_string ("producer", "producer",
+	                                                      "The producer of the document",
+	                                                      NULL,
+	                                                      G_PARAM_READWRITE |
+	                                                          G_PARAM_EXPLICIT_NOTIFY |
+	                                                          G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_CREATION_DATETIME,
+	                                 g_param_spec_boxed ("creation-datetime", "creation-datetime",
+	                                                     "The creation date of the document",
+	                                                     G_TYPE_DATE_TIME,
+	                                                     G_PARAM_READWRITE |
+	                                                         G_PARAM_EXPLICIT_NOTIFY |
+	                                                         G_PARAM_STATIC_STRINGS));
+
+	g_object_class_install_property (object_class, PROP_MODIFIED_DATETIME,
+	                                 g_param_spec_boxed ("modified-datetime", "modified-datetime",
+	                                                     "The modification date of the document",
+	                                                     G_TYPE_DATE_TIME,
+	                                                     G_PARAM_READWRITE |
+	                                                         G_PARAM_EXPLICIT_NOTIFY |
+	                                                         G_PARAM_STATIC_STRINGS));
 }
 
 /*
@@ -117,7 +266,6 @@ pps_document_info_take_created_datetime (PpsDocumentInfo *info,
 	g_clear_pointer (&info->creation_datetime, g_date_time_unref);
 
 	info->creation_datetime = datetime;
-	info->fields_mask |= PPS_DOCUMENT_INFO_CREATION_DATETIME;
 }
 
 /**
@@ -130,7 +278,6 @@ GDateTime *
 pps_document_info_get_created_datetime (const PpsDocumentInfo *info)
 {
 	g_return_val_if_fail (info != NULL, NULL);
-	g_return_val_if_fail (info->fields_mask & PPS_DOCUMENT_INFO_CREATION_DATETIME, NULL);
 
 	return info->creation_datetime;
 }
@@ -150,7 +297,6 @@ pps_document_info_take_modified_datetime (PpsDocumentInfo *info,
 
 	g_clear_pointer (&info->modified_datetime, g_date_time_unref);
 	info->modified_datetime = datetime;
-	info->fields_mask |= PPS_DOCUMENT_INFO_MOD_DATETIME;
 }
 
 /**
@@ -163,7 +309,6 @@ GDateTime *
 pps_document_info_get_modified_datetime (const PpsDocumentInfo *info)
 {
 	g_return_val_if_fail (info != NULL, NULL);
-	g_return_val_if_fail (info->fields_mask & PPS_DOCUMENT_INFO_MOD_DATETIME, NULL);
 
 	return info->modified_datetime;
 }
@@ -242,7 +387,7 @@ pps_document_info_regular_paper_size (const PpsDocumentInfo *info)
 	gchar *str = NULL;
 	GtkUnit units;
 
-	g_return_val_if_fail (info->fields_mask & PPS_DOCUMENT_INFO_PAPER_SIZE, NULL);
+	g_return_val_if_fail (info->paper_width >= 0 && info->paper_height >= 0, NULL);
 
 	units = get_default_user_units ();
 
@@ -308,7 +453,7 @@ pps_document_info_regular_paper_size (const PpsDocumentInfo *info)
 gboolean
 pps_document_info_pages (const PpsDocumentInfo *info, gint *pages)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_PAPER_SIZE;
+	gboolean has_value = info->n_pages > 0;
 
 	if (has_value && pages)
 		*pages = info->n_pages;
@@ -326,7 +471,7 @@ pps_document_info_pages (const PpsDocumentInfo *info, gint *pages)
 gboolean
 pps_document_info_permissions (const PpsDocumentInfo *info, PpsDocumentPermissions *permissions)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_PERMISSIONS;
+	gboolean has_value = info->permissions != 0;
 
 	if (has_value && permissions)
 		*permissions = info->permissions;
@@ -344,7 +489,7 @@ pps_document_info_permissions (const PpsDocumentInfo *info, PpsDocumentPermissio
 gboolean
 pps_document_info_start_mode (const PpsDocumentInfo *info, PpsDocumentMode *mode)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_START_MODE;
+	gboolean has_value = info->mode >= 0;
 
 	if (has_value && mode)
 		*mode = info->mode;
@@ -362,7 +507,7 @@ pps_document_info_start_mode (const PpsDocumentInfo *info, PpsDocumentMode *mode
 gboolean
 pps_document_info_license (const PpsDocumentInfo *info, PpsDocumentLicense **license)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_LICENSE;
+	gboolean has_value = info->license != NULL;
 
 	if (has_value && license)
 		*license = pps_document_license_copy (info->license);
@@ -380,7 +525,7 @@ pps_document_info_license (const PpsDocumentInfo *info, PpsDocumentLicense **lic
 gboolean
 pps_document_info_contains_js (const PpsDocumentInfo *info, PpsDocumentContainsJS *contains_js)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_CONTAINS_JS;
+	gboolean has_value = info->contains_js >= 0;
 
 	if (has_value && contains_js)
 		*contains_js = info->contains_js;
@@ -398,7 +543,7 @@ pps_document_info_contains_js (const PpsDocumentInfo *info, PpsDocumentContainsJ
 gboolean
 pps_document_info_title (const PpsDocumentInfo *info, gchar **title)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_TITLE;
+	gboolean has_value = info->title != NULL;
 
 	if (has_value && title)
 		*title = g_strdup (info->title);
@@ -416,7 +561,7 @@ pps_document_info_title (const PpsDocumentInfo *info, gchar **title)
 gboolean
 pps_document_info_format (const PpsDocumentInfo *info, gchar **format)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_FORMAT;
+	gboolean has_value = info->format != NULL;
 
 	if (has_value && format)
 		*format = g_strdup (info->format);
@@ -434,7 +579,7 @@ pps_document_info_format (const PpsDocumentInfo *info, gchar **format)
 gboolean
 pps_document_info_author (const PpsDocumentInfo *info, gchar **author)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_AUTHOR;
+	gboolean has_value = info->author != NULL;
 
 	if (has_value && author)
 		*author = g_strdup (info->author);
@@ -452,7 +597,7 @@ pps_document_info_author (const PpsDocumentInfo *info, gchar **author)
 gboolean
 pps_document_info_subject (const PpsDocumentInfo *info, gchar **subject)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_SUBJECT;
+	gboolean has_value = info->subject != NULL;
 
 	if (has_value && subject)
 		*subject = g_strdup (info->subject);
@@ -470,7 +615,7 @@ pps_document_info_subject (const PpsDocumentInfo *info, gchar **subject)
 gboolean
 pps_document_info_keywords (const PpsDocumentInfo *info, gchar **keywords)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_KEYWORDS;
+	gboolean has_value = info->keywords != NULL;
 
 	if (has_value && keywords)
 		*keywords = g_strdup (info->keywords);
@@ -488,7 +633,7 @@ pps_document_info_keywords (const PpsDocumentInfo *info, gchar **keywords)
 gboolean
 pps_document_info_creator (const PpsDocumentInfo *info, gchar **creator)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_CREATOR;
+	gboolean has_value = info->creator != NULL;
 
 	if (has_value && creator)
 		*creator = g_strdup (info->creator);
@@ -506,7 +651,7 @@ pps_document_info_creator (const PpsDocumentInfo *info, gchar **creator)
 gboolean
 pps_document_info_producer (const PpsDocumentInfo *info, gchar **producer)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_PRODUCER;
+	gboolean has_value = info->producer != NULL;
 
 	if (has_value && producer)
 		*producer = g_strdup (info->producer);
@@ -524,7 +669,7 @@ pps_document_info_producer (const PpsDocumentInfo *info, gchar **producer)
 gboolean
 pps_document_info_linearized (const PpsDocumentInfo *info, gchar **linearized)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_LINEARIZED;
+	gboolean has_value = info->linearized != NULL;
 
 	if (has_value && linearized)
 		*linearized = g_strdup (info->linearized);
@@ -542,7 +687,7 @@ pps_document_info_linearized (const PpsDocumentInfo *info, gchar **linearized)
 gboolean
 pps_document_info_security (const PpsDocumentInfo *info, gchar **security)
 {
-	gboolean has_value = info->fields_mask & PPS_DOCUMENT_INFO_SECURITY;
+	gboolean has_value = info->security != NULL;
 
 	if (has_value && security)
 		*security = g_strdup (info->security);
@@ -643,4 +788,272 @@ const gchar *
 pps_document_license_get_web_statement (PpsDocumentLicense *license)
 {
 	return license->web_statement;
+}
+
+/**
+ * pps_document_info_set_title
+ * @title: (transfer none) (nullable): The new title for the document
+ */
+void
+pps_document_info_set_title (PpsDocumentInfo *info, const gchar *title)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&(info->title), g_free);
+	info->title = g_strdup (title);
+
+	g_object_notify ((GObject *) info, "title");
+}
+
+/**
+ * pps_document_info_set_author
+ * @author: (transfer none) (nullable): The new author for the document
+ */
+void
+pps_document_info_set_author (PpsDocumentInfo *info, const gchar *author)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&(info->author), g_free);
+	info->author = g_strdup (author);
+
+	g_object_notify ((GObject *) info, "author");
+}
+
+/**
+ * pps_document_info_set_subject
+ * @subject: (transfer none) (nullable): The new subject for the document
+ */
+void
+pps_document_info_set_subject (PpsDocumentInfo *info, const gchar *subject)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&(info->subject), g_free);
+	info->subject = g_strdup (subject);
+
+	g_object_notify ((GObject *) info, "subject");
+}
+
+/**
+ * pps_document_info_set_creator
+ * @creator: (transfer none) (nullable): The new creator for the document
+ */
+void
+pps_document_info_set_creator (PpsDocumentInfo *info, const gchar *creator)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&(info->creator), g_free);
+	info->creator = g_strdup (creator);
+
+	g_object_notify ((GObject *) info, "creator");
+}
+
+/**
+ * pps_document_info_set_producer
+ * @producer: (transfer none) (nullable): The new producer for the document
+ */
+void
+pps_document_info_set_producer (PpsDocumentInfo *info, const gchar *producer)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&(info->producer), g_free);
+	info->producer = g_strdup (producer);
+
+	g_object_notify ((GObject *) info, "producer");
+}
+
+/**
+ * pps_document_info_set_keywords
+ * @keywords: (transfer none) (nullable): The keywords of the document
+ */
+void
+pps_document_info_set_keywords (PpsDocumentInfo *info, const gchar *keywords)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&info->keywords, g_free);
+	info->keywords = g_strdup (keywords);
+
+	g_object_notify ((GObject *) info, "keywords");
+}
+
+/**
+ * pps_document_info_set_created_datetime
+ * @datetime: (transfer none) (nullable): The new creation date time, or NULL to unset it.
+ */
+void
+pps_document_info_set_created_datetime (PpsDocumentInfo *info, GDateTime *datetime)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&info->creation_datetime, g_date_time_unref);
+
+	if (datetime) {
+		info->creation_datetime = g_date_time_ref (datetime);
+	}
+
+	g_object_notify ((GObject *) info, "creation-datetime");
+}
+
+/**
+ * pps_document_info_set_modified_datetime
+ * @datetime: (transfer none) (nullable): The new modified date time, or NULL to unset it.
+ */
+void
+pps_document_info_set_modified_datetime (PpsDocumentInfo *info, GDateTime *datetime)
+{
+	g_return_if_fail (info != NULL);
+
+	g_clear_pointer (&info->modified_datetime, g_date_time_unref);
+
+	if (datetime) {
+		info->modified_datetime = g_date_time_ref (datetime);
+	}
+
+	g_object_notify ((GObject *) info, "modified-datetime");
+}
+
+/**
+ * pps_document_info_set_format
+ * @format: (transfer none) (not nullable): The format of the document
+ */
+void
+pps_document_info_set_format (PpsDocumentInfo *info, const gchar *format)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (format != NULL);
+	g_clear_pointer (&info->format, g_free);
+
+	info->format = g_strdup (format);
+}
+
+/**
+ * pps_document_info_set_n_pages
+ * @n_pages: The number of pages of the document
+ */
+void
+pps_document_info_set_n_pages (PpsDocumentInfo *info, guint n_pages)
+{
+	g_return_if_fail (info != NULL);
+	info->n_pages = n_pages;
+}
+
+/**
+ * pps_document_info_set_contains_js
+ * @contains_js: Whether or not the document contains JavaScript
+ */
+void
+pps_document_info_set_contains_js (PpsDocumentInfo *info, PpsDocumentContainsJS contains_js)
+{
+	g_return_if_fail (info != NULL);
+	info->contains_js = contains_js;
+}
+
+/**
+ * pps_document_info_set_permissions
+ * @permissions: The permissions of the document
+ */
+void
+pps_document_info_set_permissions (PpsDocumentInfo *info, PpsDocumentPermissions permissions)
+{
+	g_return_if_fail (info != NULL);
+	info->permissions = permissions;
+}
+
+/**
+ * pps_document_info_set_start_mode
+ * @mode: The start mode of the document
+ */
+void
+pps_document_info_set_start_mode (PpsDocumentInfo *info, PpsDocumentMode mode)
+{
+	g_return_if_fail (info != NULL);
+	info->mode = mode;
+}
+
+/**
+ * pps_document_info_set_layout
+ * @layout: The layout of the document
+ */
+void
+pps_document_info_set_layout (PpsDocumentInfo *info, PpsDocumentLayout layout)
+{
+	g_return_if_fail (info != NULL);
+	info->layout = layout;
+}
+
+/**
+ * pps_document_info_take_license
+ * @license: (transfer full) (not nullable): The license of the document
+ */
+void
+pps_document_info_take_license (PpsDocumentInfo *info, PpsDocumentLicense *license)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (license != NULL);
+
+	g_clear_pointer (&info->license, pps_document_license_free);
+	info->license = license;
+}
+
+/**
+ * pps_document_info_set_linearized
+ * @linearized: (transfer none) (not nullable): Whether or not the document is linearized, as a string
+ */
+void
+pps_document_info_set_linearized (PpsDocumentInfo *info, const gchar *linearized)
+{
+	g_return_if_fail (info != NULL);
+	g_return_if_fail (linearized != NULL);
+
+	g_clear_pointer (&info->linearized, g_free);
+	info->linearized = g_strdup (linearized);
+}
+
+/**
+ * pps_document_info_set_security
+ * @security: (transfer none) (not nullable): Whether or not the document has security, as a string
+ */
+void
+pps_document_info_set_security (PpsDocumentInfo *info, const gchar *security)
+{
+	g_return_if_fail (info != NULL);
+	g_clear_pointer (&info->security, g_free);
+	info->security = g_strdup (security);
+}
+
+/**
+ * pps_document_info_set_paper_width
+ * @paper_width: The paper width of the document
+ */
+void
+pps_document_info_set_paper_width (PpsDocumentInfo *info, double paper_width)
+{
+	g_return_if_fail (info != NULL);
+	info->paper_width = paper_width;
+}
+
+/**
+ * pps_document_info_set_paper_height
+ * @paper_height: The paper height of the document
+ */
+void
+pps_document_info_set_paper_height (PpsDocumentInfo *info, double paper_height)
+{
+	g_return_if_fail (info != NULL);
+	info->paper_height = paper_height;
+}
+
+/**
+ * pps_document_info_set_ui_hints
+ * @hints: The UI hints of the document
+ */
+void
+pps_document_info_set_ui_hints (PpsDocumentInfo *info, PpsDocumentUIHints hints)
+{
+	g_return_if_fail (info != NULL);
+	info->ui_hints = hints;
 }
