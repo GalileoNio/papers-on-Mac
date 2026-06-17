@@ -66,28 +66,18 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            if let Err(e) = self.ensure_signatures_dir() {
-                log::error!("Failed to create signatures directory: {}", e);
-            }
+            glib::spawn_future_local(async move {
+                let dir = PpsSignatureManager::get_signatures_dir();
+                match gio::spawn_blocking(move || std::fs::create_dir_all(dir)).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => log::error!("Failed to create signatures directory: {}", e),
+                    Err(_) => log::error!("Failed to create signatures directory"),
+                }
+            });
         }
     }
 
     impl PpsSignatureManager {
-        fn ensure_signatures_dir(&self) -> Result<(), glib::Error> {
-            let dir = Self::get_signatures_dir();
-
-            if !dir.exists() {
-                std::fs::create_dir_all(&dir).map_err(|e| {
-                    glib::Error::new(
-                        glib::FileError::Failed,
-                        &format!("Failed to create signatures directory: {}", e),
-                    )
-                })?;
-            }
-
-            Ok(())
-        }
-
         /// Get the signatures directory path
         pub(super) fn get_signatures_dir() -> PathBuf {
             let mut path = glib::user_data_dir();
@@ -105,35 +95,45 @@ mod imp {
             Self::get_signatures_dir().join(format!("signature_{}.png", id))
         }
 
-        // Load metadata from disk or create default if disk doesn't exist
-        pub(super) fn load_metadata(&self) -> Result<MetadataFile, glib::Error> {
-            let path = Self::get_metadata_path();
-
-            if !path.exists() {
-                let metadata = MetadataFile::default();
-                self.save_metadata(&metadata)?;
-                return Ok(metadata);
+        // Load metadata from disk if not already cached
+        pub(super) async fn ensure_metadata_loaded(&self) -> Result<(), glib::Error> {
+            if self.metadata.borrow().is_some() {
+                return Ok(());
             }
 
-            let content = std::fs::read_to_string(&path).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to read metadata.json: {}", e),
-                )
-            })?;
+            let file = gio::File::for_path(Self::get_metadata_path());
 
-            serde_json::from_str(&content).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to parse metadata.json: {}", e),
-                )
-            })
+            let metadata = match file.load_contents_future().await {
+                Ok((bytes, _)) => serde_json::from_slice::<MetadataFile>(&bytes).map_err(|e| {
+                    glib::Error::new(
+                        glib::FileError::Failed,
+                        &format!("Failed to parse metadata.json: {}", e),
+                    )
+                })?,
+                Err(e) if e.kind::<gio::IOErrorEnum>() == Some(gio::IOErrorEnum::NotFound) => {
+                    let default = MetadataFile::default();
+                    Self::write_metadata_async(&default).await?;
+                    default
+                }
+                Err(e) => return Err(e),
+            };
+
+            *self.metadata.borrow_mut() = Some(metadata);
+            Ok(())
         }
 
-        // Save metadata to disk
-        pub(super) fn save_metadata(&self, metadata: &MetadataFile) -> Result<(), glib::Error> {
-            let path = Self::get_metadata_path();
+        // Save metadata to disk and update the in-memory cache
+        pub(super) async fn save_metadata(
+            &self,
+            metadata: MetadataFile,
+        ) -> Result<(), glib::Error> {
+            Self::write_metadata_async(&metadata).await?;
+            *self.metadata.borrow_mut() = Some(metadata);
+            Ok(())
+        }
 
+        // Write metadata to disk asynchronously
+        async fn write_metadata_async(metadata: &MetadataFile) -> Result<(), glib::Error> {
             let content = serde_json::to_string_pretty(metadata).map_err(|e| {
                 glib::Error::new(
                     glib::FileError::Failed,
@@ -141,12 +141,33 @@ mod imp {
                 )
             })?;
 
-            std::fs::write(&path, content).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to write metadata.json: {}", e),
-                )
-            })
+            let file = gio::File::for_path(Self::get_metadata_path());
+            file.replace_contents_future(
+                content.into_bytes(),
+                None,
+                false,
+                gio::FileCreateFlags::REPLACE_DESTINATION,
+            )
+            .await
+            .map_err(|(_, e)| e)?;
+
+            Ok(())
+        }
+
+        // Construct a new SignatureMetadata entry
+        fn make_entry(id: &str, name: &str, pixbuf: &gdk_pixbuf::Pixbuf) -> SignatureMetadata {
+            SignatureMetadata {
+                id: id.to_string(),
+                name: name.to_string(),
+                filename: format!("signature_{}.png", id),
+                creation_date: Self::get_current_timestamp(),
+                width: pixbuf.width(),
+                height: pixbuf.height(),
+                pending_deletion: None,
+                deletion_time: None,
+                last_width: None,
+                last_height: None,
+            }
         }
 
         // Generate unique ID for a new signature (timestamp-based)
@@ -165,17 +186,10 @@ mod imp {
             Utc::now().to_rfc3339()
         }
 
-        pub(super) fn list_signatures(&self) -> Vec<SignatureMetadata> {
-            if self.metadata.borrow().is_none() {
-                match self.load_metadata() {
-                    Ok(metadata) => {
-                        *self.metadata.borrow_mut() = Some(metadata);
-                    }
-                    Err(e) => {
-                        log::error!("Failed to load signatures: {}", e);
-                        return Vec::new();
-                    }
-                }
+        pub(super) async fn list_signatures(&self) -> Vec<SignatureMetadata> {
+            if let Err(e) = self.ensure_metadata_loaded().await {
+                log::error!("Failed to load signatures: {}", e);
+                return Vec::new();
             }
 
             self.metadata
@@ -191,16 +205,15 @@ mod imp {
                 .unwrap_or_default()
         }
 
-        pub(super) fn add_signature(
+        pub(super) async fn add_signature(
             &self,
             name: &str,
             pixbuf: &gdk_pixbuf::Pixbuf,
         ) -> Result<String, glib::Error> {
-            let mut metadata = self.load_metadata()?;
+            self.ensure_metadata_loaded().await?;
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
 
             let id = Self::generate_id();
-            let filename = format!("signature_{}.png", id);
-            let image_path = Self::signature_path_for_id(&id);
 
             let png_data = pixbuf.save_to_bufferv("png", &[]).map_err(|e| {
                 glib::Error::new(
@@ -209,29 +222,20 @@ mod imp {
                 )
             })?;
 
-            std::fs::write(&image_path, &png_data).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to save signature image: {}", e),
+            gio::File::for_path(Self::signature_path_for_id(&id))
+                .replace_contents_future(
+                    png_data.to_vec(),
+                    None,
+                    false,
+                    gio::FileCreateFlags::REPLACE_DESTINATION,
                 )
-            })?;
+                .await
+                .map_err(|(_, e)| e)?;
 
-            let signature = SignatureMetadata {
-                id: id.clone(),
-                name: name.to_string(),
-                filename,
-                creation_date: Self::get_current_timestamp(),
-                width: pixbuf.width(),
-                height: pixbuf.height(),
-                pending_deletion: None,
-                deletion_time: None,
-                last_width: None,
-                last_height: None,
-            };
-
-            metadata.signatures.push(signature);
-            self.save_metadata(&metadata)?;
-            *self.metadata.borrow_mut() = Some(metadata);
+            metadata
+                .signatures
+                .push(Self::make_entry(&id, name, pixbuf));
+            self.save_metadata(metadata).await?;
 
             self.obj()
                 .emit_by_name::<()>("signatures-list-changed", &[]);
@@ -241,12 +245,8 @@ mod imp {
             Ok(id)
         }
 
-        pub(super) fn get_signature(&self, id: &str) -> Option<SignatureMetadata> {
-            if self.metadata.borrow().is_none()
-                && let Ok(metadata) = self.load_metadata()
-            {
-                *self.metadata.borrow_mut() = Some(metadata);
-            }
+        pub(super) async fn get_signature(&self, id: &str) -> Option<SignatureMetadata> {
+            self.ensure_metadata_loaded().await.ok();
 
             self.metadata
                 .borrow()
@@ -254,8 +254,9 @@ mod imp {
                 .and_then(|m| m.signatures.iter().find(|s| s.id == id).cloned())
         }
 
-        pub(super) fn mark_for_deletion(&self, id: &str) -> Result<(), glib::Error> {
-            let mut metadata = self.load_metadata()?;
+        pub(super) async fn mark_for_deletion(&self, id: &str) -> Result<(), glib::Error> {
+            self.ensure_metadata_loaded().await?;
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
 
             let signature = metadata
                 .signatures
@@ -266,8 +267,7 @@ mod imp {
             signature.pending_deletion = Some(true);
             signature.deletion_time = Some(Self::get_current_timestamp());
 
-            self.save_metadata(&metadata)?;
-            *self.metadata.borrow_mut() = Some(metadata);
+            self.save_metadata(metadata).await?;
 
             self.obj()
                 .emit_by_name::<()>("signatures-list-changed", &[]);
@@ -277,20 +277,21 @@ mod imp {
             Ok(())
         }
 
-        pub(super) fn restore_from_deletion(&self, id: &str) -> Result<(), glib::Error> {
-            // Verify existence before loading mutable metadata
+        pub(super) async fn restore_from_deletion(&self, id: &str) -> Result<(), glib::Error> {
+            // Verify existence before mutating
             self.get_signature(id)
+                .await
                 .ok_or_else(|| glib::Error::new(glib::FileError::Noent, "Signature not found"))?;
 
-            let mut metadata = self.load_metadata()?;
+            // ensure_metadata_loaded is already guaranteed by get_signature above
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
 
-            let signature = metadata.signatures.iter_mut().find(|s| s.id == id).unwrap(); // safe: get_signature succeeded above
+            let signature = metadata.signatures.iter_mut().find(|s| s.id == id).unwrap();
 
             signature.pending_deletion = None;
             signature.deletion_time = None;
 
-            self.save_metadata(&metadata)?;
-            *self.metadata.borrow_mut() = Some(metadata);
+            self.save_metadata(metadata).await?;
 
             self.obj()
                 .emit_by_name::<()>("signatures-list-changed", &[]);
@@ -300,10 +301,9 @@ mod imp {
             Ok(())
         }
 
-        pub(super) fn permanently_delete(&self, id: &str) -> Result<(), glib::Error> {
-            let image_path = Self::signature_path_for_id(id);
-
-            let mut metadata = self.load_metadata()?;
+        pub(super) async fn permanently_delete(&self, id: &str) -> Result<(), glib::Error> {
+            self.ensure_metadata_loaded().await?;
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
 
             let had_entry = metadata.signatures.iter().any(|s| s.id == id);
             if !had_entry {
@@ -313,18 +313,15 @@ mod imp {
                 ));
             }
 
-            if image_path.exists() {
-                std::fs::remove_file(&image_path).map_err(|e| {
-                    glib::Error::new(
-                        glib::FileError::Failed,
-                        &format!("Failed to delete signature file: {}", e),
-                    )
-                })?;
+            let image_file = gio::File::for_path(Self::signature_path_for_id(id));
+            match image_file.delete_future(glib::Priority::DEFAULT).await {
+                Ok(_) => {}
+                Err(e) if e.kind::<gio::IOErrorEnum>() == Some(gio::IOErrorEnum::NotFound) => {}
+                Err(e) => return Err(e),
             }
 
             metadata.signatures.retain(|s| s.id != id);
-            self.save_metadata(&metadata)?;
-            *self.metadata.borrow_mut() = Some(metadata);
+            self.save_metadata(metadata).await?;
 
             self.obj()
                 .emit_by_name::<()>("signatures-list-changed", &[]);
@@ -334,40 +331,45 @@ mod imp {
             Ok(())
         }
 
-        pub(super) fn save_last_placed_size(
+        pub(super) async fn save_last_placed_size(
             &self,
             id: &str,
             width: f64,
             height: f64,
         ) -> Result<(), glib::Error> {
-            let mut metadata = self.load_metadata()?;
+            self.ensure_metadata_loaded().await?;
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
             if let Some(sig) = metadata.signatures.iter_mut().find(|s| s.id == id) {
                 sig.last_width = Some(width);
                 sig.last_height = Some(height);
-                self.save_metadata(&metadata)?;
-                *self.metadata.borrow_mut() = Some(metadata);
+                self.save_metadata(metadata).await?;
             }
             Ok(())
         }
 
-        pub(super) fn get_signature_path(&self, id: &str) -> Option<PathBuf> {
-            self.get_signature(id)
+        pub(super) async fn get_signature_path(&self, id: &str) -> Option<PathBuf> {
+            self.ensure_metadata_loaded().await.ok();
+            self.metadata
+                .borrow()
+                .as_ref()
+                .and_then(|m| m.signatures.iter().find(|s| s.id == id))
                 .map(|_| Self::signature_path_for_id(id))
         }
 
-        pub(super) fn update_signature(
+        pub(super) async fn update_signature(
             &self,
             id: &str,
             name: &str,
             pixbuf: &gdk_pixbuf::Pixbuf,
         ) -> Result<(), glib::Error> {
-            let image_path = self
-                .get_signature_path(id)
+            self.ensure_metadata_loaded().await?;
+            let mut metadata = self.metadata.borrow().as_ref().unwrap().clone();
+
+            let signature = metadata
+                .signatures
+                .iter_mut()
+                .find(|s| s.id == id)
                 .ok_or_else(|| glib::Error::new(glib::FileError::Noent, "Signature not found"))?;
-
-            let mut metadata = self.load_metadata()?;
-
-            let signature = metadata.signatures.iter_mut().find(|s| s.id == id).unwrap();
 
             signature.name = name.to_string();
             signature.width = pixbuf.width();
@@ -382,15 +384,17 @@ mod imp {
                 )
             })?;
 
-            std::fs::write(&image_path, &png_data).map_err(|e| {
-                glib::Error::new(
-                    glib::FileError::Failed,
-                    &format!("Failed to save signature image: {}", e),
+            gio::File::for_path(Self::signature_path_for_id(id))
+                .replace_contents_future(
+                    png_data.to_vec(),
+                    None,
+                    false,
+                    gio::FileCreateFlags::REPLACE_DESTINATION,
                 )
-            })?;
+                .await
+                .map_err(|(_, e)| e)?;
 
-            self.save_metadata(&metadata)?;
-            *self.metadata.borrow_mut() = Some(metadata);
+            self.save_metadata(metadata).await?;
 
             self.obj()
                 .emit_by_name::<()>("signatures-list-changed", &[]);
@@ -416,53 +420,53 @@ impl PpsSignatureManager {
         glib::Object::builder().build()
     }
 
-    pub fn list_signatures(&self) -> Vec<SignatureMetadata> {
-        self.imp().list_signatures()
+    pub async fn list_signatures(&self) -> Vec<SignatureMetadata> {
+        self.imp().list_signatures().await
     }
 
-    pub fn add_signature(
+    pub async fn add_signature(
         &self,
         name: &str,
         pixbuf: &gdk_pixbuf::Pixbuf,
     ) -> Result<String, glib::Error> {
-        self.imp().add_signature(name, pixbuf)
+        self.imp().add_signature(name, pixbuf).await
     }
 
-    pub fn get_signature(&self, id: &str) -> Option<SignatureMetadata> {
-        self.imp().get_signature(id)
+    pub async fn get_signature(&self, id: &str) -> Option<SignatureMetadata> {
+        self.imp().get_signature(id).await
     }
 
-    pub fn mark_for_deletion(&self, id: &str) -> Result<(), glib::Error> {
-        self.imp().mark_for_deletion(id)
+    pub async fn mark_for_deletion(&self, id: &str) -> Result<(), glib::Error> {
+        self.imp().mark_for_deletion(id).await
     }
 
-    pub fn restore_from_deletion(&self, id: &str) -> Result<(), glib::Error> {
-        self.imp().restore_from_deletion(id)
+    pub async fn restore_from_deletion(&self, id: &str) -> Result<(), glib::Error> {
+        self.imp().restore_from_deletion(id).await
     }
 
-    pub fn permanently_delete(&self, id: &str) -> Result<(), glib::Error> {
-        self.imp().permanently_delete(id)
+    pub async fn permanently_delete(&self, id: &str) -> Result<(), glib::Error> {
+        self.imp().permanently_delete(id).await
     }
 
-    pub fn save_last_placed_size(
+    pub async fn save_last_placed_size(
         &self,
         id: &str,
         width: f64,
         height: f64,
     ) -> Result<(), glib::Error> {
-        self.imp().save_last_placed_size(id, width, height)
+        self.imp().save_last_placed_size(id, width, height).await
     }
 
-    pub fn get_signature_path(&self, id: &str) -> Option<PathBuf> {
-        self.imp().get_signature_path(id)
+    pub async fn get_signature_path(&self, id: &str) -> Option<PathBuf> {
+        self.imp().get_signature_path(id).await
     }
 
-    pub fn update_signature(
+    pub async fn update_signature(
         &self,
         id: &str,
         name: &str,
         pixbuf: &gdk_pixbuf::Pixbuf,
     ) -> Result<(), glib::Error> {
-        self.imp().update_signature(id, name, pixbuf)
+        self.imp().update_signature(id, name, pixbuf).await
     }
 }
