@@ -22,10 +22,11 @@ struct _PpsBackendInfo {
 
 	gchar *module_name;
 	gboolean resident;
+	gchar *module_directory;
 };
 
 void _pps_backend_info_free (PpsBackendInfo *info);
 
-GList *_pps_backend_info_load_from_dir (const char *path);
+GList *_pps_backend_info_load_from_dir (const char *path, gboolean can_fail);
 
 G_END_DECLS

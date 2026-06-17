@@ -62,6 +62,8 @@ pps_include_subdir = join_paths(pps_name, pps_api_version)
 pps_backends_binary_version = pps_document_current
 pps_backends_subdir = join_paths(pps_name, pps_backends_binary_version.to_string(), 'backends')
 pps_backendsdir = join_paths(pps_libdir, pps_backends_subdir)
+pps_extension_backends_subdir = join_paths(pps_name, pps_backends_binary_version.to_string(), 'extensions', 'backends')
+pps_extension_backendsdir = join_paths(pps_libdir, pps_extension_backends_subdir)
 
 pps_namespace = 'org.gnome.Papers'
 
