@@ -44,8 +44,8 @@ mod imp {
 
     #[derive(Debug, Default)]
     pub struct PpsSignatureManager {
-        // Cache of loaded metadata
         pub(super) metadata: RefCell<Option<MetadataFile>>,
+        pub(super) file_monitor: RefCell<Option<gio::FileMonitor>>,
     }
 
     #[glib::object_subclass]
@@ -74,6 +74,25 @@ mod imp {
                     Err(_) => log::error!("Failed to create signatures directory"),
                 }
             });
+
+            let metadata_file = gio::File::for_path(Self::get_metadata_path());
+            match metadata_file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
+                Ok(monitor) => {
+                    let obj = self.obj().downgrade();
+                    monitor.connect_changed(move |_, _, _, event| {
+                        if matches!(
+                            event,
+                            gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created
+                        ) && let Some(manager) = obj.upgrade()
+                        {
+                            *manager.imp().metadata.borrow_mut() = None;
+                            manager.emit_by_name::<()>("signatures-list-changed", &[]);
+                        }
+                    });
+                    *self.file_monitor.borrow_mut() = Some(monitor);
+                }
+                Err(e) => log::error!("Failed to monitor metadata file: {}", e),
+            }
         }
     }
 
