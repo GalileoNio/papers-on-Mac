@@ -72,7 +72,6 @@ mod imp {
 
         // Reload
         pub(super) uri_mtime: Cell<i64>,
-
         // Job
         pub(super) load_job: RefCell<Option<papers_view::JobLoad>>,
         pub(super) load_job_handler: RefCell<Option<glib::SignalHandlerId>>,
@@ -113,6 +112,12 @@ mod imp {
             }
 
             self.setup_actions();
+            let app = self.obj().application().unwrap();
+
+            // Updated F8 and F10 bindings
+            app.set_accels_for_action("doc.show-document-menu", &["F8"]);
+
+            app.set_accels_for_action("doc.show-primary-menu", &["F10"]);
 
             self.obj()
                 .change_action_state("night-mode", &self.settings.boolean("night-mode").into());

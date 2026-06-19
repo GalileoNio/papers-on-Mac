@@ -941,6 +941,10 @@ impl PpsDocumentView {
         self.imp().view.grab_focus();
     }
 
+    pub fn is_sidebar_visible(&self) -> bool {
+        self.imp().split_view.shows_sidebar()
+    }
+
     pub fn open_annotation_editor(&self, annot: &papers_document::Annotation) {
         self.imp().view.open_annotation_editor(annot);
     }

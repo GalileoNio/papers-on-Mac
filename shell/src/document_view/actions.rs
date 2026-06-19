@@ -160,6 +160,15 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("show-primary-menu")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_show_primary_menu();
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("show-properties")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -849,11 +858,26 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("show-document-menu")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_show_document_menu();
+                    }
+                ))
+                .build(),
         ];
 
         let group = self.document_action_group.clone();
         group.add_action_entries(actions);
         self.obj().insert_action_group("doc", Some(&group));
+    }
+
+    fn cmd_show_document_menu(&self) {
+        if let Some(popover) = self.action_menu_button.popover() {
+            popover.popup();
+        }
     }
 
     fn cmd_file_properties(&self) {
@@ -1316,5 +1340,11 @@ impl imp::PpsDocumentView {
                 }
             }
         ));
+    }
+
+    fn cmd_show_primary_menu(&self) {
+        if !self.split_view.shows_sidebar() {
+            self.split_view.set_show_sidebar(true);
+        }
     }
 }
