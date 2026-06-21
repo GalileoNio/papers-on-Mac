@@ -6562,6 +6562,36 @@ pps_view_zoom_out (PpsView *view)
 }
 
 static double
+zoom_for_size_100pct (GtkWidget *widget)
+{
+	GdkDisplay *display = gtk_widget_get_display (widget);
+	GtkNative *native = gtk_widget_get_native (widget);
+	GdkSurface *surface = NULL;
+	GdkMonitor *monitor = NULL;
+	int physical_height;
+	GdkRectangle geometry;
+	float physical_diagonal;
+
+	if (native != NULL)
+		surface = gtk_native_get_surface (native);
+
+	if (surface != NULL) {
+		monitor = gdk_display_get_monitor_at_surface (display, surface);
+	}
+
+	if (monitor == NULL)
+		return -1;
+
+	physical_height = gdk_monitor_get_height_mm (monitor);
+	gdk_monitor_get_geometry (monitor, &geometry);
+
+	physical_diagonal = physical_height * sqrt (1. + pow (geometry.width / (float) geometry.height, 2.)) / 25.4;
+
+	return geometry.height /
+	       (physical_height / 25.4) / 72. * (1 + (physical_diagonal / 17. - 1.) / 2.);
+}
+
+static double
 zoom_for_size_fit_width (gdouble doc_width,
                          gdouble doc_height,
                          int target_width,
@@ -6612,7 +6642,8 @@ zoom_for_size_automatic (GtkWidget *widget,
 		fit_height_scale = zoom_for_size_fit_height (doc_width, doc_height, target_width, target_height);
 		scale = MIN (fit_width_scale, fit_height_scale);
 	} else {
-		scale = fit_width_scale;
+		double zoom_100pct = zoom_for_size_100pct (widget);
+		scale = MIN (zoom_100pct > 0 ? zoom_100pct : fit_width_scale, fit_width_scale);
 	}
 
 	return scale;
