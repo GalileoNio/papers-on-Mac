@@ -1,0 +1,17 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="@APP_ID@.Document">
+    <method name="GetPage">
+      <arg type="i" name="page_num" direction="in"/>
+      <arg type="o" name="page_path" direction="out"/>
+    </method>
+    <method name="GetNPages">
+      <arg type="i" name="n_pages" direction="out"/>
+    </method>
+    <method name="GetAnnotations">
+      <arg type="i" name="page_num" direction="in"/>
+      <arg type="as" name="annotations" direction="out"/>
+    </method>
+  </interface>
+</node>

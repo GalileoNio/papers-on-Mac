@@ -7,6 +7,9 @@
 
 #include <config.h>
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "cairo.h"
 #include "pps-debug.h"
 #include "pps-document-annotations.h"
@@ -39,6 +42,44 @@
 #undef G_LOG_DOMAIN
 #endif
 #define G_LOG_DOMAIN "PpsJobs"
+
+/* Process tracking structures for sidecar management */
+typedef struct {
+	gchar *document_uri;
+	gchar *dbus_path;
+	pid_t sidecar_pid;
+} DocumentProcessInfo;
+
+/* Global variables for process tracking */
+static GHashTable *document_processes = NULL;
+static GHashTable *uri_to_path = NULL;
+static guint document_process_id = 0;
+
+/* Simple function to print all registered documents when a new one is added */
+static void
+print_registered_documents (void)
+{
+	if (!document_processes || g_hash_table_size (document_processes) == 0) {
+		g_print ("No documents currently registered.\n");
+		return;
+	}
+
+	g_print ("Registered documents (%d):\n", g_hash_table_size (document_processes));
+
+	GHashTableIter iter;
+	gpointer key, value;
+	int count = 1;
+
+	g_hash_table_iter_init (&iter, document_processes);
+	while (g_hash_table_iter_next (&iter, &key, &value)) {
+		const gchar *dbus_path = (const gchar *) key;
+		DocumentProcessInfo *info = (DocumentProcessInfo *) value;
+
+		gchar *basename = g_path_get_basename (info->document_uri);
+		g_print ("  %d. %s -> %s (PID: %d)\n", count++, basename, dbus_path, info->sidecar_pid);
+		g_free (basename);
+	}
+}
 
 enum {
 	FIND_UPDATED,
@@ -810,6 +851,169 @@ pps_dupfd (int fd,
 	return new_fd;
 }
 
+/* Process tracking functions for sidecar management */
+static void
+free_document_process_info (gpointer data)
+{
+	DocumentProcessInfo *info = (DocumentProcessInfo *) data;
+
+	g_free (info->document_uri);
+	g_free (info->dbus_path);
+	g_free (info);
+}
+
+static void
+init_process_tracking (void)
+{
+	if (document_processes == NULL) {
+		g_debug ("Initializing process tracking hashmaps");
+		document_processes = g_hash_table_new_full (g_str_hash, g_str_equal,
+		                                            g_free, free_document_process_info);
+		uri_to_path = g_hash_table_new_full (g_str_hash, g_str_equal,
+		                                     g_free, g_free);
+	}
+}
+
+static gboolean
+register_document_process (const gchar *document_uri, const gchar *dbus_path, pid_t sidecar_pid)
+{
+	g_debug ("Registering document process: URI=%s, Path=%s, PID=%d",
+	         document_uri, dbus_path, sidecar_pid);
+
+	/* Initialize process tracking if not already done */
+	init_process_tracking ();
+
+	/* Check if we already have this path registered */
+	DocumentProcessInfo *existing_info = g_hash_table_lookup (document_processes, dbus_path);
+	if (existing_info) {
+		g_debug ("Updating existing process info for path %s", dbus_path);
+		existing_info->sidecar_pid = sidecar_pid;
+		return TRUE;
+	}
+
+	/* Create DocumentProcessInfo */
+	DocumentProcessInfo *info = g_new0 (DocumentProcessInfo, 1);
+	info->document_uri = g_strdup (document_uri);
+	info->dbus_path = g_strdup (dbus_path);
+	info->sidecar_pid = sidecar_pid;
+
+	/* Store in hashmaps */
+	g_hash_table_insert (document_processes, g_strdup (dbus_path), info);
+	g_hash_table_insert (uri_to_path, g_strdup (document_uri), g_strdup (dbus_path));
+
+	g_debug ("Document process registered successfully");
+
+	/* Print all registered documents when a new one is added */
+	print_registered_documents ();
+
+	return TRUE;
+}
+
+/* Generate unique D-Bus path for document using static counter */
+static gchar *
+generate_dbus_path_for_document (guint process_id)
+{
+	gchar *path = g_strdup_printf ("/org/gnome/Papers/Doc%u", process_id);
+	g_debug ("Generated D-Bus path: %s (process_id=%u)", path, process_id);
+	return path;
+}
+
+/* Test function to spawn sidecar process with bubblewrap for document loading */
+static gchar *
+_pps_spawn_sidecar_process (const char *document_uri)
+{
+	pid_t pid;
+	char *document_path = NULL;
+	gchar *dbus_path = NULL;
+
+	g_debug ("Attempting to spawn sidecar process for document: %s", document_uri);
+
+	/* Convert URI to local path if it's a file:// URI */
+	if (g_str_has_prefix (document_uri, "file://")) {
+		GFile *file = g_file_new_for_uri (document_uri);
+		document_path = g_file_get_path (file);
+		g_object_unref (file);
+
+		if (!document_path) {
+			g_debug ("Could not convert URI to local path, skipping sidecar spawn");
+			return NULL;
+		}
+	} else {
+		g_debug ("URI is not a local file, skipping sidecar spawn");
+		return NULL;
+	}
+
+	/* Increment the static counter and generate D-Bus path */
+	document_process_id++;
+	dbus_path = generate_dbus_path_for_document (document_process_id);
+	g_debug ("Generated D-Bus path: %s", dbus_path);
+
+	/* Try to find the document-process executable */
+	gchar *document_process_path = g_build_filename (PPS_LIBEXECDIR, "document-process", NULL);
+
+	if (!g_file_test (document_process_path, G_FILE_TEST_IS_EXECUTABLE)) {
+		g_debug ("Could not find document-process executable at %s, skipping sidecar spawn", document_process_path);
+		g_free (document_process_path);
+		g_free (document_path);
+		g_free (dbus_path);
+		return NULL;
+	}
+
+	g_debug ("Found document-process at: %s", document_process_path);
+	g_debug ("Document path: %s", document_path);
+	g_debug ("Will spawn sidecar with D-Bus path: %s", dbus_path);
+
+	/* Prepare arguments for spawning the sidecar process */
+	gchar *process_id_str = g_strdup_printf ("%u", document_process_id);
+	gchar *argv[] = {
+		document_process_path,
+		process_id_str, /* Pass process ID as first argument */
+		document_path,  /* Document path as second argument */
+		NULL
+	};
+
+	GError *spawn_error = NULL;
+	gboolean spawn_success = g_spawn_async (
+	    NULL,                      /* working_directory */
+	    argv,                      /* argv */
+	    NULL,                      /* envp */
+	    G_SPAWN_DO_NOT_REAP_CHILD, /* flags */
+	    NULL,                      /* child_setup */
+	    NULL,                      /* user_data */
+	    &pid,                      /* child_pid */
+	    &spawn_error               /* error */
+	);
+
+	if (spawn_success) {
+		/* Successfully spawned sidecar process */
+		g_debug ("Spawned sidecar process with PID: %d for document: %s", pid, document_path);
+		g_debug ("Sidecar using D-Bus path: %s", dbus_path);
+
+		/* Register the process for tracking and monitoring */
+		register_document_process (document_uri, dbus_path, pid);
+
+		/* Return the D-Bus path for proxy creation */
+		gchar *result_path = g_strdup (dbus_path);
+
+		g_free (process_id_str);
+		g_free (document_process_path);
+		g_free (document_path);
+		g_free (dbus_path);
+
+		return result_path;
+	} else {
+		g_debug ("ERROR: Failed to spawn sidecar process: %s", spawn_error->message);
+		g_error_free (spawn_error);
+
+		g_free (process_id_str);
+		g_free (document_process_path);
+		g_free (document_path);
+		g_free (dbus_path);
+
+		return NULL;
+	}
+}
+
 static void
 pps_job_load_run (PpsJob *job)
 {
@@ -881,6 +1085,20 @@ pps_job_load_run (PpsJob *job)
 		pps_job_failed_from_error (job, error);
 		g_error_free (error);
 	} else {
+		/* Test: spawn sidecar process with same document if enabled */
+		if (g_getenv ("PPS_ENABLE_SIDECAR_LOADING") != NULL && priv->uri) {
+			g_debug ("PPS_ENABLE_SIDECAR_LOADING set, spawning sidecar for: %s", priv->uri);
+			gchar *document_dbus_path = _pps_spawn_sidecar_process (priv->uri);
+
+			if (document_dbus_path) {
+				g_debug ("Sidecar spawned successfully, D-Bus path: %s", document_dbus_path);
+				/* TODO: Create PpsDocumentProxy using document_dbus_path */
+				g_free (document_dbus_path);
+			} else {
+				g_debug ("Failed to spawn sidecar process");
+			}
+		}
+
 		pps_job_succeeded (job);
 	}
 }

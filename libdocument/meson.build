@@ -43,6 +43,10 @@ headers = files(
   'pps-selection.h',
   'pps-signature.h',
   'pps-transition-effect.h',
+  'sandbox/pps-process-utils.h',
+  'sandbox/pps-shared-memory.h',
+  'sandbox/pps-sandboxed-document-factory.h',
+  'sandbox/pps-sandboxed-page.h',
 )
 
 install_headers(
@@ -93,6 +97,11 @@ sources = files(
   'pps-transition-effect.c',
   'pps-xmp.c',
   'pps-xmp.h',
+  'sandbox/pps-process-utils.c',
+  'sandbox/pps-shared-memory.c',
+  'sandbox/pps-sandboxed-document-factory.c',
+  'sandbox/pps-sandboxed-page.c',
+  'sandbox/pps-sandboxed-page-private.h',
 )
 
 version_conf = configuration_data()
@@ -127,6 +136,45 @@ enum_sources = gnome.mkenums_simple(
   install_dir: join_paths(pps_includedir, include_subdir),
 )
 
+# D-Bus code generation for sandbox functionality
+# Configuration for D-Bus interface files
+sandbox_dbus_conf = configuration_data()
+sandbox_dbus_conf.set('APP_ID', app_id)
+
+# Configure D-Bus interface files with APP_ID
+sandbox_document_xml = configure_file(
+  input: 'sandbox/org.gnome.Papers.Document.xml',
+  output: 'sandbox-org.gnome.Papers.Document.xml',
+  configuration: sandbox_dbus_conf,
+)
+
+sandbox_page_xml = configure_file(
+  input: 'sandbox/org.gnome.Papers.Page.xml',
+  output: 'sandbox-org.gnome.Papers.Page.xml',
+  configuration: sandbox_dbus_conf,
+)
+
+# Generate D-Bus code for Document interface
+papers_document_dbus_sources = gnome.gdbus_codegen('papers-document-dbus',
+  sources: sandbox_document_xml,
+  interface_prefix: '@0@.'.format(app_id),
+  namespace: 'PpsSandboxed',
+  autocleanup: 'all',
+  extra_args: ['--pragma-once', '--c-generate-autocleanup=all']
+)
+
+# Generate D-Bus code for Page interface
+papers_page_dbus_sources = gnome.gdbus_codegen('papers-page-dbus',
+  sources: sandbox_page_xml,
+  interface_prefix: '@0@.'.format(app_id),
+  namespace: 'PpsSandboxed',
+  autocleanup: 'all',
+  extra_args: ['--pragma-once', '--c-generate-autocleanup=all']
+)
+
+# Make D-Bus sources available for sandbox executables
+libdocument_dbus_sources = papers_document_dbus_sources + papers_page_dbus_sources
+
 libdocument_deps = [
   cairo_dep,
   gdk_pixbuf_dep,
@@ -150,12 +198,20 @@ cflags = [
 libppsdocument = shared_library(
   'ppsdocument-' + pps_api_version,
   version: pps_document_version,
-  sources: sources + enum_sources + [version_header],
+  sources: sources + enum_sources + [version_header] + papers_document_dbus_sources + papers_page_dbus_sources,
   include_directories: top_inc,
   dependencies: libdocument_deps,
   c_args: cflags,
   install: true,
-  gnu_symbol_visibility: 'hidden',
+)
+
+# Create a declare_dependency that includes the D-Bus sources
+# This allows other build targets to use the same generated D-Bus code
+libppsdocument_internal_dep = declare_dependency(
+  link_with: libppsdocument,
+  include_directories: libdocument_inc,
+  sources: papers_document_dbus_sources + papers_page_dbus_sources,
+  dependencies: libdocument_deps,
 )
 
 libppsdocument_dep = declare_dependency(
@@ -213,3 +269,8 @@ if gobject_introspection_dep.found()
 endif
 
 subdir('backend')
+
+# Sandbox examples
+subdir('sandbox')
+
+subdir('tests')
