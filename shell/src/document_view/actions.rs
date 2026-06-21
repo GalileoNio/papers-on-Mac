@@ -1470,7 +1470,9 @@ impl imp::PpsDocumentView {
 
         self.refresh_signature_previews();
 
-        let signature_manager = self.signature_manager();
+        let signature_manager = self
+            .signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new);
         signature_manager.connect_closure(
             "signatures-list-changed",
             false,
@@ -1485,60 +1487,65 @@ impl imp::PpsDocumentView {
     }
 
     fn refresh_signature_previews(&self) {
-        let container = &*self.signature_menu_child;
+        let container = self.signature_menu_child.get();
 
         while let Some(child) = container.first_child() {
             container.remove(&child);
         }
 
-        let manager = self.signature_manager();
-        let signatures = manager.list_signatures();
+        let manager = self
+            .signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new)
+            .clone();
+        glib::spawn_future_local(async move {
+            let signatures = manager.list_signatures().await;
 
-        if signatures.is_empty() {
-            let label = gtk::Label::new(Some(&gettext("No signatures yet")));
-            label.add_css_class("dim-label");
-            label.set_margin_start(12);
-            label.set_margin_end(12);
-            label.set_margin_top(6);
-            label.set_margin_bottom(6);
-            container.append(&label);
-            return;
-        }
+            if signatures.is_empty() {
+                let label = gtk::Label::new(Some(&gettext("No signatures yet")));
+                label.add_css_class("dim-label");
+                label.set_margin_start(12);
+                label.set_margin_end(12);
+                label.set_margin_top(6);
+                label.set_margin_bottom(6);
+                container.append(&label);
+                return;
+            }
 
-        for sig in &signatures {
-            if let Some(image_path) = manager.get_signature_path(&sig.id)
-                && let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file(&image_path)
-            {
-                let max_width = 120.0_f64;
-                let max_height = 48.0_f64;
-                let scale = (max_width / pixbuf.width() as f64)
-                    .min(max_height / pixbuf.height() as f64)
-                    .min(1.0);
-                let new_width = (pixbuf.width() as f64 * scale) as i32;
-                let new_height = (pixbuf.height() as f64 * scale) as i32;
-
-                if let Some(scaled) =
-                    pixbuf.scale_simple(new_width, new_height, gdk_pixbuf::InterpType::Bilinear)
+            for sig in &signatures {
+                if let Some(image_path) = manager.get_signature_path(&sig.id).await
+                    && let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file(&image_path)
                 {
-                    let texture = gdk::Texture::for_pixbuf(&scaled);
-                    let picture = gtk::Picture::builder()
-                        .paintable(&texture)
-                        .can_shrink(false)
-                        .content_fit(gtk::ContentFit::Contain)
-                        .build();
-                    picture.add_css_class("signature-preview");
+                    let max_width = 120.0_f64;
+                    let max_height = 48.0_f64;
+                    let scale = (max_width / pixbuf.width() as f64)
+                        .min(max_height / pixbuf.height() as f64)
+                        .min(1.0);
+                    let new_width = (pixbuf.width() as f64 * scale) as i32;
+                    let new_height = (pixbuf.height() as f64 * scale) as i32;
 
-                    let button = gtk::Button::builder()
-                        .child(&picture)
-                        .action_name("doc.add-manual-signature")
-                        .action_target(&sig.id.to_variant())
-                        .css_classes(vec!["flat"])
-                        .build();
+                    if let Some(scaled) =
+                        pixbuf.scale_simple(new_width, new_height, gdk_pixbuf::InterpType::Bilinear)
+                    {
+                        let texture = gdk::Texture::for_pixbuf(&scaled);
+                        let picture = gtk::Picture::builder()
+                            .paintable(&texture)
+                            .can_shrink(false)
+                            .content_fit(gtk::ContentFit::Contain)
+                            .build();
+                        picture.add_css_class("signature-preview");
 
-                    container.append(&button);
+                        let button = gtk::Button::builder()
+                            .child(&picture)
+                            .action_name("doc.add-manual-signature")
+                            .action_target(&sig.id.to_variant())
+                            .css_classes(vec!["flat"])
+                            .build();
+
+                        container.append(&button);
+                    }
                 }
             }
-        }
+        });
     }
 
     pub(super) fn update_edit_toolbar_visibility(&self, visible: bool) {

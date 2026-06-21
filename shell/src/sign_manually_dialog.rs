@@ -239,28 +239,37 @@ mod imp {
             };
 
             let editing_id = self.editing_signature_id.borrow().clone();
-            let result = if let Some(ref editing_id) = editing_id {
-                manager
-                    .update_signature(editing_id, &name, &pixbuf)
-                    .map(|_| {
-                        log::info!("Auto-save: Updated signature: {} ({})", name, editing_id);
-                    })
-                    .map_err(|e| format!("Failed to update signature: {}", e))
-            } else {
-                manager
-                    .add_signature(&name, &pixbuf)
-                    .map(|id| {
-                        log::info!("Auto-save: Saved signature: {} ({})", name, id);
-                        *self.editing_signature_id.borrow_mut() = Some(id);
-                    })
-                    .map_err(|e| format!("Failed to save signature: {}", e))
-            };
+            let obj_weak = self.obj().downgrade();
+            glib::spawn_future_local(async move {
+                let result: Result<(), String> = if let Some(ref editing_id) = editing_id {
+                    manager
+                        .update_signature(editing_id, &name, &pixbuf)
+                        .await
+                        .map(|_| {
+                            log::info!("Auto-save: Updated signature: {} ({})", name, editing_id);
+                        })
+                        .map_err(|e| format!("Failed to update signature: {}", e))
+                } else {
+                    manager
+                        .add_signature(&name, &pixbuf)
+                        .await
+                        .map(|id| {
+                            log::info!("Auto-save: Saved signature: {} ({})", name, id);
+                            if let Some(obj) = obj_weak.upgrade() {
+                                *obj.imp().editing_signature_id.borrow_mut() = Some(id);
+                            }
+                        })
+                        .map_err(|e| format!("Failed to save signature: {}", e))
+                };
 
-            if let Err(e) = result {
-                log::error!("Auto-save failed: {}", e);
-                let toast = adw::Toast::new(&e);
-                self.toast_overlay.add_toast(toast);
-            }
+                if let Err(ref e) = result {
+                    log::error!("Auto-save failed: {}", e);
+                    if let Some(obj) = obj_weak.upgrade() {
+                        let toast = adw::Toast::new(e);
+                        obj.imp().toast_overlay.add_toast(toast);
+                    }
+                }
+            });
         }
 
         fn reset_new_signature_form(&self) {
@@ -268,7 +277,7 @@ mod imp {
             *self.editing_signature_id.borrow_mut() = None;
         }
 
-        pub(super) fn load_signature_for_editing(&self, id: &str) -> Result<(), String> {
+        pub(super) async fn load_signature_for_editing(&self, id: &str) -> Result<(), String> {
             let manager = self
                 .signature_chooser
                 .signature_manager()
@@ -276,9 +285,10 @@ mod imp {
 
             let _sig = manager
                 .get_signature(id)
+                .await
                 .ok_or_else(|| "Signature not found".to_string())?;
 
-            if let Some(image_path) = manager.get_signature_path(id) {
+            if let Some(image_path) = manager.get_signature_path(id).await {
                 if let Ok(pixbuf) = gdk::gdk_pixbuf::Pixbuf::from_file(&image_path) {
                     self.signature_drawing_widget.load_signature(pixbuf)?;
                 } else {
@@ -327,16 +337,22 @@ impl PpsSignManuallyDialog {
 
     pub fn navigate_to_edit_signature(&self, signature_id: &str) {
         let imp = self.imp();
-
         *imp.editing_signature_id.borrow_mut() = Some(signature_id.to_string());
 
-        if let Err(e) = imp.load_signature_for_editing(signature_id) {
-            log::error!("Failed to load signature for editing: {}", e);
-            imp.show_error(&format!("Failed to load signature: {}", e));
-            *imp.editing_signature_id.borrow_mut() = None;
-            return;
-        }
-
-        imp.navigation_view.push_by_tag("new-signature");
+        let sig_id = signature_id.to_string();
+        let obj_weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let Some(obj) = obj_weak.upgrade() else {
+                return;
+            };
+            let imp = obj.imp();
+            if let Err(e) = imp.load_signature_for_editing(&sig_id).await {
+                log::error!("Failed to load signature for editing: {}", e);
+                imp.show_error(&format!("Failed to load signature: {}", e));
+                *imp.editing_signature_id.borrow_mut() = None;
+                return;
+            }
+            imp.navigation_view.push_by_tag("new-signature");
+        });
     }
 }

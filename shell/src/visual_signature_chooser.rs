@@ -164,12 +164,13 @@ mod imp {
 
         // Refresh the signature list from backend (private - called via signal)
         pub(super) fn refresh_signature_list(&self) {
-            let manager_ref = self.signature_manager.borrow();
-            let Some(manager) = manager_ref.as_ref() else {
-                return;
+            let manager = {
+                let borrow = self.signature_manager.borrow();
+                let Some(m) = borrow.as_ref() else { return };
+                m.clone()
             };
 
-            // Clear existing signature rows, keeping the "Add Signature" row
+            // Clear existing signature rows synchronously before spawning
             let add_row = &*self.add_signature_row;
             loop {
                 match self.signatures_listbox.row_at_index(0) {
@@ -179,32 +180,50 @@ mod imp {
                 }
             }
 
-            let signatures = manager.list_signatures();
+            let obj_weak = self.obj().downgrade();
+            glib::spawn_future_local(async move {
+                let signatures = manager.list_signatures().await;
 
-            if signatures.is_empty() {
-                self.signatures_stack.set_visible_child(&*self.empty_state);
-                self.obj().set_has_signatures(false);
-                *self.selected_signature.borrow_mut() = None;
-                self.obj().notify("selected-signature");
-                self.obj()
-                    .emit_by_name::<()>("selection-changed", &[&Option::<String>::None]);
-            } else {
-                self.signatures_stack
-                    .set_visible_child(&*self.list_container);
-                self.obj().set_has_signatures(true);
+                let Some(obj) = obj_weak.upgrade() else {
+                    return;
+                };
+                let imp = obj.imp();
 
-                // Add signature rows before the "Add Signature" row
-                for (index, sig) in signatures.iter().enumerate() {
-                    let row = self.obj().create_signature_row(sig);
-                    self.signatures_listbox.insert(&row, index as i32);
+                if signatures.is_empty() {
+                    imp.signatures_stack.set_visible_child(&*imp.empty_state);
+                    obj.set_has_signatures(false);
+                    *imp.selected_signature.borrow_mut() = None;
+                    obj.notify("selected-signature");
+                    obj.emit_by_name::<()>("selection-changed", &[&Option::<String>::None]);
+                } else {
+                    imp.signatures_stack.set_visible_child(&*imp.list_container);
+                    obj.set_has_signatures(true);
+
+                    for (index, sig) in signatures.iter().enumerate() {
+                        let pixbuf = manager
+                            .get_signature_path(&sig.id)
+                            .await
+                            .and_then(|p| gdk::gdk_pixbuf::Pixbuf::from_file(&p).ok());
+
+                        let Some(obj) = obj_weak.upgrade() else {
+                            return;
+                        };
+                        let imp = obj.imp();
+                        let row = obj.create_signature_row(sig, pixbuf);
+                        imp.signatures_listbox.insert(&row, index as i32);
+                    }
+
+                    // Restore selection if we have a previously selected signature
+                    let Some(obj) = obj_weak.upgrade() else {
+                        return;
+                    };
+                    let imp = obj.imp();
+                    let maybe_selected = imp.selected_signature.borrow().clone();
+                    if let Some(ref id) = maybe_selected {
+                        imp.tick_radio_for_signature(id);
+                    }
                 }
-
-                // Restore selection if we have a previously selected signature
-                let maybe_selected = self.selected_signature.borrow().clone();
-                if let Some(ref id) = maybe_selected {
-                    self.tick_radio_for_signature(id);
-                }
-            }
+            });
         }
     }
 }
@@ -226,6 +245,7 @@ impl PpsVisualSignatureChooser {
     fn create_signature_row(
         &self,
         sig: &crate::signature_manager::SignatureMetadata,
+        pixbuf: Option<gdk::gdk_pixbuf::Pixbuf>,
     ) -> adw::ActionRow {
         let row = adw::ActionRow::builder().build();
 
@@ -249,11 +269,7 @@ impl PpsVisualSignatureChooser {
         ));
 
         // Add signature image preview as prefix
-        let manager = imp.signature_manager.borrow();
-        if let Some(manager) = manager.as_ref()
-            && let Some(image_path) = manager.get_signature_path(&sig.id)
-            && let Ok(pixbuf) = gdk::gdk_pixbuf::Pixbuf::from_file(&image_path)
-        {
+        if let Some(pixbuf) = pixbuf {
             let scale = (SIGNATURE_PREVIEW_MAX_WIDTH / pixbuf.width() as f64)
                 .min(SIGNATURE_PREVIEW_MAX_HEIGHT / pixbuf.height() as f64)
                 .min(1.0);
@@ -349,27 +365,35 @@ impl PpsVisualSignatureChooser {
 
     // Remove a signature with undo support
     fn remove_signature_with_undo(&self, signature_id: &str) {
-        // Clone the manager to release the RefCell borrow before calling methods
-        // that may re-enter refresh_signature_list
-        let (manager, signature_name) = {
+        let manager = {
             let borrow = self.imp().signature_manager.borrow();
             let Some(m) = borrow.as_ref() else { return };
-            let name = m
-                .get_signature(signature_id)
+            m.clone()
+        };
+        let sig_id = signature_id.to_string();
+        let obj_weak = self.downgrade();
+
+        glib::spawn_future_local(async move {
+            let signature_name = manager
+                .get_signature(&sig_id)
+                .await
                 .map(|sig| sig.name.clone())
                 .unwrap_or_else(|| "Signature".to_string());
-            (m.clone(), name)
-        };
 
-        if let Err(e) = manager.mark_for_deletion(signature_id) {
-            log::error!("Failed to mark signature for deletion: {}", e);
-            self.show_error_dialog("Failed to remove signature", &e.to_string());
-            return;
-        }
+            if let Err(e) = manager.mark_for_deletion(&sig_id).await {
+                log::error!("Failed to mark signature for deletion: {}", e);
+                if let Some(obj) = obj_weak.upgrade() {
+                    obj.show_error_dialog("Failed to remove signature", &e.to_string());
+                }
+                return;
+            }
 
-        log::info!("Signature '{}' marked for deletion", signature_name);
+            log::info!("Signature '{}' marked for deletion", signature_name);
 
-        self.show_undo_toast(&signature_name, signature_id, &manager);
+            if let Some(obj) = obj_weak.upgrade() {
+                obj.show_undo_toast(&signature_name, &sig_id, &manager);
+            }
+        });
     }
 
     /// Build an undo toast and emit it via signal so the parent can display it
@@ -397,9 +421,13 @@ impl PpsVisualSignatureChooser {
             move |_| {
                 log::info!("Undo clicked - restoring signature: {}", id_for_undo);
                 undo_clicked.set(true);
-                if let Err(e) = manager.restore_from_deletion(&id_for_undo) {
-                    log::error!("Failed to restore signature: {}", e);
-                }
+                let manager = manager.clone();
+                let id = id_for_undo.clone();
+                glib::spawn_future_local(async move {
+                    if let Err(e) = manager.restore_from_deletion(&id).await {
+                        log::error!("Failed to restore signature: {}", e);
+                    }
+                });
             }
         ));
 
@@ -411,9 +439,13 @@ impl PpsVisualSignatureChooser {
             move |_| {
                 if !undo_clicked.get() {
                     log::info!("Toast dismissed - permanently deleting: {}", id_for_delete);
-                    if let Err(e) = manager.permanently_delete(&id_for_delete) {
-                        log::error!("Failed to permanently delete signature: {}", e);
-                    }
+                    let manager = manager.clone();
+                    let id = id_for_delete.clone();
+                    glib::spawn_future_local(async move {
+                        if let Err(e) = manager.permanently_delete(&id).await {
+                            log::error!("Failed to permanently delete signature: {}", e);
+                        }
+                    });
                 }
             }
         ));
