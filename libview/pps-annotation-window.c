@@ -28,6 +28,13 @@ enum {
 	PROP_PARENT,
 };
 
+enum {
+	SIGNAL_OPEN_PROPERTIES,
+	N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
 struct _PpsAnnotationWindow {
 	GtkWindow base_instance;
 
@@ -39,6 +46,9 @@ struct _PpsAnnotationWindow {
 	GtkWidget *text_view;
 
 	gboolean is_open;
+	gboolean was_visible_before_dialog;
+	gboolean was_focused_before_dialog;
+	gboolean hidden_by_visible_dialog;
 
 #if HAVE_LIBSPELLING
 	SpellingTextBufferAdapter *adapter;
@@ -51,6 +61,44 @@ struct _PpsAnnotationWindowClass {
 };
 
 G_DEFINE_TYPE (PpsAnnotationWindow, pps_annotation_window, GTK_TYPE_WINDOW)
+
+static void
+pps_annotation_window_parent_visible_dialog_notify_cb (GObject *parent,
+                                                       GParamSpec *pspec G_GNUC_UNUSED,
+                                                       PpsAnnotationWindow *window)
+{
+	AdwDialog *visible_dialog = NULL;
+
+	g_return_if_fail (PPS_IS_ANNOTATION_WINDOW (window));
+
+	if (ADW_IS_APPLICATION_WINDOW (parent))
+		visible_dialog = adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (parent));
+
+	if (visible_dialog != NULL && !window->hidden_by_visible_dialog) {
+		window->was_visible_before_dialog = gtk_widget_get_visible (GTK_WIDGET (window));
+		window->was_focused_before_dialog = gtk_window_is_active (GTK_WINDOW (window));
+		window->hidden_by_visible_dialog = TRUE;
+
+		if (window->was_visible_before_dialog) {
+			gtk_window_set_transient_for (GTK_WINDOW (window), NULL);
+			gtk_widget_set_visible (GTK_WIDGET (window), FALSE);
+			gtk_window_present (GTK_WINDOW (window->parent));
+		}
+	} else if (window->hidden_by_visible_dialog) {
+		window->hidden_by_visible_dialog = FALSE;
+		gtk_window_set_transient_for (GTK_WINDOW (window), window->parent);
+
+		if (window->is_open && window->was_visible_before_dialog) {
+			gtk_widget_set_visible (GTK_WIDGET (window), TRUE);
+
+			if (window->was_focused_before_dialog)
+				gtk_window_present (GTK_WINDOW (window));
+		}
+
+		window->was_visible_before_dialog = FALSE;
+		window->was_focused_before_dialog = FALSE;
+	}
+}
 
 static void
 pps_annotation_window_sync_contents (PpsAnnotationWindow *window)
@@ -67,6 +115,16 @@ pps_annotation_window_sync_contents (PpsAnnotationWindow *window)
 	gtk_text_buffer_get_bounds (buffer, &start, &end);
 	contents = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
 	pps_annotation_set_contents (annot, contents);
+}
+
+static void
+pps_annotation_window_open_properties (PpsAnnotationWindow *window)
+{
+	g_return_if_fail (PPS_IS_ANNOTATION_WINDOW (window));
+
+	pps_annotation_window_sync_contents (window);
+
+	g_signal_emit (window, signals[SIGNAL_OPEN_PROPERTIES], 0, window->annotation);
 }
 
 static void
@@ -161,6 +219,7 @@ pps_annotation_window_init (PpsAnnotationWindow *window)
 {
 	GtkWidget *vbox;
 	GtkWidget *swindow;
+	GtkWidget *open_properties_button;
 
 	gtk_widget_add_css_class (GTK_WIDGET (window), "pps-annotation-window");
 
@@ -177,6 +236,14 @@ pps_annotation_window_init (PpsAnnotationWindow *window)
 	gtk_widget_set_hexpand (window->title_label, TRUE);
 	adw_header_bar_set_title_widget (ADW_HEADER_BAR (window->headerbar),
 	                                 window->title_label);
+	open_properties_button = gtk_button_new_from_icon_name ("document-properties-symbolic");
+	gtk_widget_set_tooltip_text (open_properties_button, _ ("Annotation Properties"));
+	gtk_widget_add_css_class (open_properties_button, "flat");
+	adw_header_bar_pack_start (ADW_HEADER_BAR (window->headerbar),
+	                           open_properties_button);
+	g_signal_connect_swapped (open_properties_button, "clicked",
+	                          G_CALLBACK (pps_annotation_window_open_properties),
+	                          window);
 
 	/* Contents */
 	swindow = gtk_scrolled_window_new ();
@@ -236,6 +303,17 @@ pps_annotation_window_constructor (GType type,
 
 	gtk_window_set_transient_for (GTK_WINDOW (window), window->parent);
 	gtk_window_set_destroy_with_parent (GTK_WINDOW (window), FALSE);
+
+	if (ADW_IS_APPLICATION_WINDOW (window->parent)) {
+		g_signal_connect_object (window->parent,
+		                         "notify::visible-dialog",
+		                         G_CALLBACK (pps_annotation_window_parent_visible_dialog_notify_cb),
+		                         window,
+		                         0);
+		pps_annotation_window_parent_visible_dialog_notify_cb (G_OBJECT (window->parent),
+		                                                       NULL,
+		                                                       window);
+	}
 
 	label = pps_annotation_markup_get_label (markup);
 	if (label == NULL || *label == '\0')
@@ -348,6 +426,15 @@ pps_annotation_window_class_init (PpsAnnotationWindowClass *klass)
 	                                                      G_PARAM_WRITABLE |
 	                                                          G_PARAM_CONSTRUCT_ONLY |
 	                                                          G_PARAM_STATIC_STRINGS));
+
+	signals[SIGNAL_OPEN_PROPERTIES] = g_signal_new ("open-properties",
+	                                                G_TYPE_FROM_CLASS (g_object_class),
+	                                                G_SIGNAL_RUN_LAST,
+	                                                0,
+	                                                NULL, NULL,
+	                                                g_cclosure_marshal_VOID__OBJECT,
+	                                                G_TYPE_NONE, 1,
+	                                                PPS_TYPE_ANNOTATION);
 }
 
 /* Public methods */

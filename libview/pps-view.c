@@ -54,6 +54,7 @@ enum {
 	SIGNAL_CURSOR_MOVED,
 	SIGNAL_ACTIVATE,
 	SIGNAL_SIGNATURE_RECT,
+	SIGNAL_ANNOTATION_PROPERTIES,
 	N_SIGNALS
 };
 
@@ -152,6 +153,9 @@ static gboolean pps_view_find_player_for_media (PpsView *view,
 static PpsAnnotation *get_annotation_at_location (PpsView *view,
                                                   gdouble x,
                                                   gdouble y);
+static void pps_view_annotation_window_open_properties_cb (PpsAnnotationWindow *window,
+                                                           PpsAnnotation *annot,
+                                                           PpsView *view);
 static void show_annotation_windows (PpsView *view,
                                      gint page);
 static void hide_annotation_windows (PpsView *view,
@@ -2542,11 +2546,27 @@ pps_view_create_annotation_window (PpsView *view,
 	g_object_set_data_full (G_OBJECT (annot), "popup",
 	                        g_object_ref_sink (window),
 	                        NULL);
+	g_signal_connect_object (window, "open-properties",
+	                         G_CALLBACK (pps_view_annotation_window_open_properties_cb),
+	                         view, 0);
 
 	pps_annotation_window_set_enable_spellchecking (PPS_ANNOTATION_WINDOW (window),
 	                                                priv->enable_spellchecking);
 
 	return window;
+}
+
+static void
+pps_view_annotation_window_open_properties_cb (PpsAnnotationWindow *window,
+                                               PpsAnnotation *annot,
+                                               PpsView *view)
+{
+	g_return_if_fail (PPS_IS_ANNOTATION_WINDOW (window));
+
+	if (!annot)
+		return;
+
+	g_signal_emit (view, signals[SIGNAL_ANNOTATION_PROPERTIES], 0, annot);
 }
 
 static void
@@ -6027,6 +6047,14 @@ pps_view_class_init (PpsViewClass *class)
 	                                               G_TYPE_NONE, 2,
 	                                               G_TYPE_UINT,
 	                                               PPS_TYPE_RECTANGLE);
+	signals[SIGNAL_ANNOTATION_PROPERTIES] = g_signal_new ("annotation-properties",
+	                                                      G_TYPE_FROM_CLASS (object_class),
+	                                                      G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+	                                                      0,
+	                                                      NULL, NULL,
+	                                                      g_cclosure_marshal_VOID__OBJECT,
+	                                                      G_TYPE_NONE, 1,
+	                                                      PPS_TYPE_ANNOTATION);
 
 	gtk_widget_class_set_activate_signal (widget_class, signals[SIGNAL_ACTIVATE]);
 
