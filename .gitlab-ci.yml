@@ -59,6 +59,7 @@ build.container.fedora:
             libsecret-devel
             libtiff-devel
             nautilus-devel
+            nss-devel
             poppler-glib-devel
             yelp-tools
             zlib-devel

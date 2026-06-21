@@ -1,0 +1,259 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $PpsImportCertificateDialog: Adw.Dialog {
+  title: _("Import Certificate");
+  content-width: 450;
+  content-height: 500;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      show-title: true;
+    }
+
+    content: Adw.ToastOverlay toast_overlay {
+      child: Stack main_stack {
+        // Form page
+        StackPage {
+          name: "form";
+
+          child: ScrolledWindow {
+            hscrollbar-policy: never;
+            vscrollbar-policy: automatic;
+
+            child: Box {
+              orientation: vertical;
+              spacing: 0;
+              // Section 1: Certificate File Selection
+              Adw.PreferencesGroup {
+                title: _("Certificate File");
+                description: _("Select a PKCS#12 certificate file (.p12 or .pfx)");
+                margin-start: 12;
+                margin-end: 12;
+                margin-top: 12;
+
+                Adw.ActionRow certificate_file_row {
+                  title: _("No file selected");
+                  subtitle: _("Click to choose a certificate file");
+                  activatable: true;
+                  activated => $on_choose_certificate_file() swapped;
+
+                  [suffix]
+                  Image {
+                    icon-name: "document-open-symbolic";
+                  }
+                }
+              }
+
+              // Section 2: Certificate Password
+              Adw.PreferencesGroup {
+                title: _("Certificate Password");
+                description: _("Enter the password that protects the certificate file");
+                margin-start: 12;
+                margin-end: 12;
+                margin-top: 24;
+
+                Adw.PasswordEntryRow password_entry {
+                  title: _("Password");
+                  show-apply-button: false;
+                  changed => $on_form_changed() swapped;
+                }
+              }
+
+              // Section 3: Target Database Selection
+              Adw.PreferencesGroup {
+                title: _("Target Database");
+                description: _("Select where to store the certificate");
+                margin-start: 12;
+                margin-end: 12;
+                margin-top: 24;
+
+                ListBox database_list {
+                  selection-mode: none;
+
+                  styles [
+                    "boxed-list",
+                  ]
+                }
+              }
+
+              // Import button
+              Box {
+                orientation: vertical;
+                spacing: 6;
+                margin-top: 24;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+
+                Button import_button {
+                  label: _("Import Certificate");
+                  halign: center;
+                  sensitive: false;
+                  clicked => $on_import_clicked() swapped;
+
+                  styles [
+                    "suggested-action",
+                    "pill",
+                  ]
+                }
+              }
+            };
+          };
+        }
+
+        // Progress page
+        StackPage {
+          name: "progress";
+
+          child: Box {
+            orientation: vertical;
+            spacing: 12;
+            valign: center;
+            halign: center;
+            margin-top: 24;
+            margin-bottom: 24;
+            margin-start: 24;
+            margin-end: 24;
+
+            Spinner progress_spinner {
+              spinning: true;
+              width-request: 32;
+              height-request: 32;
+            }
+
+            Label progress_label {
+              label: _("Importing certificate...");
+
+              styles [
+                "title-4",
+              ]
+            }
+          };
+        }
+
+        // Success page
+        StackPage {
+          name: "success";
+
+          child: Box {
+            orientation: vertical;
+            spacing: 12;
+            valign: center;
+            halign: center;
+            margin-top: 24;
+            margin-bottom: 24;
+            margin-start: 24;
+            margin-end: 24;
+
+            Image {
+              icon-name: "emblem-ok-symbolic";
+              pixel-size: 64;
+
+              styles [
+                "success",
+              ]
+            }
+
+            Label {
+              label: _("Certificate Imported Successfully");
+
+              styles [
+                "title-3",
+              ]
+            }
+
+            Label success_details_label {
+              wrap: true;
+              justify: center;
+
+              styles [
+                "dim-label",
+              ]
+            }
+
+            Button close_success_button {
+              label: _("Close");
+              halign: center;
+              margin-top: 12;
+              clicked => $on_close_clicked() swapped;
+
+              styles [
+                "pill",
+              ]
+            }
+          };
+        }
+
+        // Error page
+        StackPage {
+          name: "error";
+
+          child: Box {
+            orientation: vertical;
+            spacing: 12;
+            valign: center;
+            halign: center;
+            margin-top: 24;
+            margin-bottom: 24;
+            margin-start: 24;
+            margin-end: 24;
+
+            Image {
+              icon-name: "dialog-error-symbolic";
+              pixel-size: 64;
+
+              styles [
+                "error",
+              ]
+            }
+
+            Label {
+              label: _("Import Failed");
+
+              styles [
+                "title-3",
+              ]
+            }
+
+            Label error_details_label {
+              wrap: true;
+              justify: center;
+              max-width-chars: 40;
+
+              styles [
+                "dim-label",
+              ]
+            }
+
+            Box {
+              orientation: horizontal;
+              spacing: 12;
+              halign: center;
+              margin-top: 12;
+
+              Button retry_button {
+                label: _("Try Again");
+                clicked => $on_retry_clicked() swapped;
+
+                styles [
+                  "pill",
+                ]
+              }
+
+              Button close_error_button {
+                label: _("Close");
+                clicked => $on_close_clicked() swapped;
+
+                styles [
+                  "pill",
+                ]
+              }
+            }
+          };
+        }
+      };
+    };
+  };
+}
