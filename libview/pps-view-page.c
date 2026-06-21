@@ -1446,7 +1446,7 @@ pps_view_page_size_allocate (GtkWidget *widget,
 		if (PPS_IS_OVERLAY (child)) {
 			gdouble padding;
 			g_autofree PpsRectangle *doc_rect;
-			GdkRectangle minimum_area = { 0, 0, 0, 0 };
+			GdkRectangle minimum_area;
 
 			doc_rect = pps_overlay_get_area (PPS_OVERLAY (child), &padding);
 
@@ -1458,6 +1458,10 @@ pps_view_page_size_allocate (GtkWidget *widget,
 			gtk_widget_set_size_request (child, real_view_area.width, real_view_area.height);
 
 			/* FIXME: we first allocate a widget its minimum size to force any text view to recompute its height */
+			minimum_area.x = real_view_area.x;
+			minimum_area.y = real_view_area.y;
+			minimum_area.width = 0;
+			minimum_area.height = 0;
 			gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, real_view_area.height, &minimum_area.width, NULL, NULL, NULL);
 			gtk_widget_measure (child, GTK_ORIENTATION_VERTICAL, real_view_area.width, &minimum_area.height, NULL, NULL, NULL);
 			gtk_widget_size_allocate (child, &minimum_area, baseline);

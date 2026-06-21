@@ -142,4 +142,12 @@ PPS_PUBLIC
 PpsAnnotationEditingState
 pps_document_model_get_annotation_editing_state (PpsDocumentModel *model);
 
+PPS_PUBLIC
+void
+pps_document_model_set_focused_annotation (PpsDocumentModel *model,
+                                           PpsAnnotation *annotation);
+PPS_PUBLIC
+PpsAnnotation *
+pps_document_model_get_focused_annotation (PpsDocumentModel *model);
+
 G_END_DECLS

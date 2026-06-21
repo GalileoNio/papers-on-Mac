@@ -2873,7 +2873,16 @@ pps_view_editing_state_changed (PpsDocumentModel *model,
                                 GParamSpec *pspec,
                                 PpsView *view)
 {
-	gtk_widget_queue_allocate (GTK_WIDGET (view));
+	PpsAnnotationEditingState state = pps_document_model_get_annotation_editing_state (model);
+	PpsAnnotationEditingState layer_states = PPS_ANNOTATION_EDITING_STATE_TEXT |
+	                                         PPS_ANNOTATION_EDITING_STATE_INK |
+	                                         PPS_ANNOTATION_EDITING_STATE_INSERT_TEXT;
+
+	/* Stamp state changes don't affect layer visibility or overlay positions */
+	if (state & layer_states)
+		gtk_widget_queue_allocate (GTK_WIDGET (view));
+	else
+		gtk_widget_queue_draw (GTK_WIDGET (view));
 }
 
 static void

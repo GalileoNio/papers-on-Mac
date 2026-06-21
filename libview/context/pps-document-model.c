@@ -47,6 +47,7 @@ struct _PpsDocumentModel {
 
 	PpsAnnotationEditingState annotation_editing;
 	PpsAnnotationModel *annotation_model;
+	PpsAnnotation *focused_annotation;
 };
 
 enum {
@@ -64,7 +65,8 @@ enum {
 	PROP_MAX_SCALE,
 	PROP_PAGE_LAYOUT,
 	PROP_ANNOTATION_EDITING_STATE,
-	PROP_ANNOTATION_MODEL
+	PROP_ANNOTATION_MODEL,
+	PROP_FOCUSED_ANNOTATION
 };
 
 enum {
@@ -85,6 +87,7 @@ pps_document_model_finalize (GObject *object)
 	PpsDocumentModel *model = PPS_DOCUMENT_MODEL (object);
 
 	g_clear_object (&model->document);
+	g_clear_object (&model->focused_annotation);
 
 	G_OBJECT_CLASS (pps_document_model_parent_class)->finalize (object);
 }
@@ -139,6 +142,9 @@ pps_document_model_set_property (GObject *object,
 		break;
 	case PROP_ANNOTATION_MODEL:
 		model->annotation_model = g_object_ref (g_value_get_object (value));
+		break;
+	case PROP_FOCUSED_ANNOTATION:
+		pps_document_model_set_focused_annotation (model, PPS_ANNOTATION (g_value_get_object (value)));
 		break;
 	default:
 		G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
@@ -195,6 +201,9 @@ pps_document_model_get_property (GObject *object,
 		break;
 	case PROP_ANNOTATION_MODEL:
 		g_value_set_object (value, model->annotation_model);
+		break;
+	case PROP_FOCUSED_ANNOTATION:
+		g_value_set_object (value, model->focused_annotation);
 		break;
 	default:
 		G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
@@ -351,6 +360,14 @@ pps_document_model_class_init (PpsDocumentModelClass *klass)
 	                                                      "The current annotation model",
 	                                                      PPS_TYPE_ANNOTATION_MODEL,
 	                                                      G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY |
+	                                                          G_PARAM_STATIC_STRINGS));
+	g_object_class_install_property (g_object_class,
+	                                 PROP_FOCUSED_ANNOTATION,
+	                                 g_param_spec_object ("focused-annotation",
+	                                                      "Focused Annotation",
+	                                                      "The annotation whose overlay currently has focus",
+	                                                      PPS_TYPE_ANNOTATION,
+	                                                      G_PARAM_READWRITE |
 	                                                          G_PARAM_STATIC_STRINGS));
 
 	/* Signals */
@@ -755,6 +772,34 @@ PpsAnnotationEditingState
 pps_document_model_get_annotation_editing_state (PpsDocumentModel *model)
 {
 	return model->annotation_editing;
+}
+
+void
+pps_document_model_set_focused_annotation (PpsDocumentModel *model,
+                                           PpsAnnotation *annotation)
+{
+	g_return_if_fail (PPS_IS_DOCUMENT_MODEL (model));
+
+	if (model->focused_annotation == annotation)
+		return;
+
+	g_set_object (&model->focused_annotation, annotation);
+	g_object_notify (G_OBJECT (model), "focused-annotation");
+}
+
+/**
+ * pps_document_model_get_focused_annotation:
+ * @model: a #PpsDocumentModel
+ *
+ * Returns: (transfer none) (nullable): the annotation whose overlay
+ *   currently has focus, or %NULL
+ */
+PpsAnnotation *
+pps_document_model_get_focused_annotation (PpsDocumentModel *model)
+{
+	g_return_val_if_fail (PPS_IS_DOCUMENT_MODEL (model), NULL);
+
+	return model->focused_annotation;
 }
 
 gboolean

@@ -752,6 +752,11 @@ template $PpsDocumentView: Adw.BreakpointBin {
         trigger: "<Ctrl><Alt>s";
         action: "action(doc.digital-signing)";
       }
+
+      Shortcut {
+        trigger: "Delete";
+        action: "action(doc.remove-annot)";
+      }
     }
   };
 }
@@ -847,6 +852,11 @@ menu document_menu {
     item {
       label: _("Sign D_igitally…");
       action: "doc.digital-signing";
+    }
+
+    item {
+      label: _("_Manage Signatures…");
+      action: "doc.manual-signing";
     }
   }
 
@@ -1402,6 +1412,11 @@ menu eraser-settings-menu {
   }
 }
 
+Box signature_menu_child {
+  orientation: vertical;
+  spacing: 4;
+}
+
 Box annot_menu_child {
   orientation: vertical;
 
@@ -1613,11 +1628,13 @@ menu view-popup-menu {
     item {
       label: _("_Copy");
       action: "doc.copy";
+      hidden-when: "action-disabled";
     }
 
     item {
       label: _("Select _All");
       action: "doc.select-all";
+      hidden-when: "action-disabled";
     }
   }
 
@@ -1672,4 +1689,6 @@ menu view-popup-menu {
       hidden-when: "action-disabled";
     }
   }
+
+  section signature_menu {}
 }

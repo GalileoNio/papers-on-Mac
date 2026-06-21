@@ -1,6 +1,7 @@
 use super::*;
 
 use crate::document_view::enums::AnnotationColor;
+use cairo as cairo_rs;
 use gtk::gdk::gdk_pixbuf;
 use papers_document::{AnnotationTextMarkupType, DocumentImages, DocumentSignatures};
 use papers_view::AnnotationTool;
@@ -76,6 +77,11 @@ impl imp::PpsDocumentView {
             .unwrap_or_default();
 
         self.set_action_enabled("digital-signing", can_sign);
+        self.set_action_enabled("manual-signing", can_sign);
+
+        if can_sign {
+            self.setup_signature_context_menu();
+        }
 
         self.set_action_enabled("dual-odd-left", dual_mode);
 
@@ -95,6 +101,10 @@ impl imp::PpsDocumentView {
 
         // Set enabled state for caret-navigation
         self.set_action_enabled("caret-navigation", self.view.supports_caret_navigation());
+
+        self.set_action_enabled("copy-stamp", false);
+        self.set_action_enabled("cut-stamp", false);
+        self.set_action_enabled("paste-stamp", self.stamp_clipboard.borrow().is_some());
 
         self.doc_restrictions_changed();
     }
@@ -404,6 +414,33 @@ impl imp::PpsDocumentView {
                     move |_, _, _| obj.view.copy()
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("copy-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_copy_stamp(false);
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("cut-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_copy_stamp(true);
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("paste-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_paste_stamp();
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("undo")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -524,7 +561,12 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, _, _| {
-                        if let Some(annot) = obj.annot.borrow().as_ref() {
+                        let annot = obj.annot.borrow().clone().or_else(|| {
+                            obj.model.property::<Option<papers_document::Annotation>>(
+                                "focused-annotation",
+                            )
+                        });
+                        if let Some(annot) = annot.as_ref() {
                             obj.annots_context.remove_annotation(annot);
 
                             // Show toast notification with undo button
@@ -559,6 +601,15 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("duplicate-stamp")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_duplicate_stamp();
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("edit-annot")
                 .activate(glib::clone!(
                     #[weak(rename_to = obj)]
@@ -576,6 +627,27 @@ impl imp::PpsDocumentView {
                     self,
                     move |_, _, _| {
                         obj.create_certificate_selection();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("manual-signing")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.open_sign_manually_dialog();
+                    }
+                ))
+                .build(),
+            gio::ActionEntryBuilder::new("add-manual-signature")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, param| {
+                        if let Some(signature_id) = param.and_then(|p| p.str()) {
+                            obj.cmd_add_manual_signature(signature_id);
+                        }
                     }
                 ))
                 .build(),
@@ -1171,6 +1243,309 @@ impl imp::PpsDocumentView {
                 AddAnnotationData::None,
             );
         };
+    }
+
+    pub(super) fn cmd_add_manual_signature(&self, signature_id: &str) {
+        let (x, y);
+        if let Some((px, py)) = Document::misc_get_pointer_position(&self.view.get()) {
+            x = px;
+            y = py;
+        } else {
+            let (_, rect) = self.view_popup.pointing_to();
+            x = rect.x();
+            y = rect.y();
+        };
+
+        if let Some(doc_point) = self.view.document_point_for_view_point(x.into(), y.into()) {
+            self.apply_signature_to_document(
+                signature_id,
+                doc_point.page_index(),
+                Some(&doc_point.point_on_page()),
+            );
+        }
+
+        self.view_popup.popdown();
+    }
+
+    fn stamp_to_image_surface(
+        stamp: &papers_document::AnnotationStamp,
+    ) -> Option<cairo_rs::ImageSurface> {
+        let surface = stamp.surface()?;
+        let pixbuf = papers_document::Document::misc_pixbuf_from_surface(&surface)?;
+
+        let img_surface = cairo_rs::ImageSurface::create(
+            cairo_rs::Format::ARgb32,
+            pixbuf.width(),
+            pixbuf.height(),
+        )
+        .ok()?;
+
+        let cr = cairo_rs::Context::new(&img_surface).ok()?;
+        cr.set_source_pixbuf(&pixbuf, 0.0, 0.0);
+        cr.paint().ok()?;
+
+        Some(img_surface)
+    }
+
+    fn add_stamp_annotation(
+        &self,
+        page: i32,
+        x1: f64,
+        y1: f64,
+        width: f64,
+        height: f64,
+        img_surface: cairo_rs::ImageSurface,
+    ) {
+        let mut start = papers_document::Point::new();
+        start.set_x(x1);
+        start.set_y(y1);
+
+        let mut end = papers_document::Point::new();
+        end.set_x(x1 + width);
+        end.set_y(y1 + height);
+
+        let color = gtk::gdk::RGBA::new(0.0, 0.0, 0.0, 0.0);
+
+        self.annots_context.add_annotation_sync(
+            page,
+            papers_document::AnnotationType::Stamp,
+            &start,
+            &end,
+            &color,
+            AddAnnotationData::Stamp(img_surface),
+        );
+    }
+
+    fn cmd_duplicate_stamp(&self) {
+        use papers_document::prelude::*;
+
+        let annot = match self
+            .model
+            .property::<Option<papers_document::Annotation>>("focused-annotation")
+        {
+            Some(a) => a,
+            None => return,
+        };
+
+        let stamp = match annot.dynamic_cast::<papers_document::AnnotationStamp>() {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+
+        let img_surface = match Self::stamp_to_image_surface(&stamp) {
+            Some(s) => s,
+            None => return,
+        };
+
+        let area = stamp.area();
+        let page = stamp.page_index() as i32;
+        let width = area.x2() - area.x1();
+        let height = area.y2() - area.y1();
+
+        let document = match self.document() {
+            Some(d) => d,
+            None => return,
+        };
+        let (page_width, page_height) = document.page_size(page);
+
+        const OFFSET: f64 = 15.0;
+        let new_x1 = (area.x1() + OFFSET).min(page_width - width);
+        let new_y1 = (area.y1() + OFFSET).min(page_height - height);
+
+        self.add_stamp_annotation(page, new_x1, new_y1, width, height, img_surface);
+    }
+
+    fn cmd_copy_stamp(&self, cut: bool) {
+        let annot = match self
+            .model
+            .property::<Option<papers_document::Annotation>>("focused-annotation")
+        {
+            Some(a) => a,
+            None => return,
+        };
+        let stamp = match annot.dynamic_cast::<papers_document::AnnotationStamp>() {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        let surface = match Self::stamp_to_image_surface(&stamp) {
+            Some(s) => s,
+            None => return,
+        };
+
+        let area = stamp.area();
+        let w = area.x2() - area.x1();
+        let h = area.y2() - area.y1();
+
+        // Find the signature ID for this annotation by matching against last_stamp
+        let sig_id = self
+            .last_stamp
+            .borrow()
+            .as_ref()
+            .and_then(|(tracked, id, _, _)| {
+                if tracked == stamp.upcast_ref::<papers_document::Annotation>() {
+                    Some(id.clone())
+                } else {
+                    None
+                }
+            });
+
+        self.stamp_clipboard.replace(Some((surface, w, h, sig_id)));
+        self.set_action_enabled("paste-stamp", true);
+
+        if cut {
+            self.annots_context
+                .remove_annotation(stamp.upcast_ref::<papers_document::Annotation>());
+        }
+    }
+
+    fn cmd_paste_stamp(&self) {
+        let (surface, width, height, sig_id) = match self.stamp_clipboard.borrow().clone() {
+            Some(entry) => entry,
+            None => return,
+        };
+
+        let (view_x, view_y);
+        if let Some((px, py)) =
+            papers_document::Document::misc_get_pointer_position(&self.view.get())
+        {
+            view_x = px as f64;
+            view_y = py as f64;
+        } else {
+            let (_, rect) = self.view_popup.pointing_to();
+            view_x = rect.x() as f64;
+            view_y = rect.y() as f64;
+        }
+
+        let Some(doc_point) = self.view.document_point_for_view_point(view_x, view_y) else {
+            return;
+        };
+
+        let page = doc_point.page_index();
+        let pt = doc_point.point_on_page();
+
+        // If we know the signature ID, go through apply_signature_to_document so that
+        // last-placed-size memory is read and updated the same way as a normal insertion.
+        if let Some(ref id) = sig_id {
+            let mut center = papers_document::Point::new();
+            center.set_x(pt.x());
+            center.set_y(pt.y());
+            self.apply_signature_to_document(id, page, Some(&center));
+            return;
+        }
+
+        // Fallback for stamps without a known signature ID (e.g. duplicated stamps).
+        let Some(document) = self.document() else {
+            return;
+        };
+        let (page_width, page_height) = document.page_size(page);
+
+        let x1 = (pt.x() - width / 2.0).clamp(0.0, page_width - width);
+        let y1 = (pt.y() - height / 2.0).clamp(0.0, page_height - height);
+
+        self.add_stamp_annotation(page, x1, y1, width, height, surface);
+    }
+
+    fn setup_signature_context_menu(&self) {
+        let submenu = gio::Menu::new();
+
+        let previews_section = gio::Menu::new();
+        let custom_item = gio::MenuItem::new(None, None);
+        custom_item.set_attribute_value("custom", Some(&"signature-previews".into()));
+        previews_section.insert_item(0, &custom_item);
+        submenu.append_section(None, &previews_section);
+
+        let manage_section = gio::Menu::new();
+        manage_section.append(
+            Some(&gettext("_Manage Signatures…")),
+            Some("doc.manual-signing"),
+        );
+        submenu.append_section(None, &manage_section);
+
+        let submenu_item =
+            gio::MenuItem::new_submenu(Some(&gettext("Add _Manual Signature")), &submenu);
+        self.signature_menu.insert_item(0, &submenu_item);
+
+        self.view_popup
+            .add_child(&self.signature_menu_child.get(), "signature-previews");
+
+        self.refresh_signature_previews();
+
+        let signature_manager = self
+            .signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new);
+        signature_manager.connect_closure(
+            "signatures-list-changed",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = obj)]
+                self,
+                move |_: &crate::signature_manager::PpsSignatureManager| {
+                    obj.refresh_signature_previews();
+                }
+            ),
+        );
+    }
+
+    fn refresh_signature_previews(&self) {
+        let container = self.signature_menu_child.get();
+
+        while let Some(child) = container.first_child() {
+            container.remove(&child);
+        }
+
+        let manager = self
+            .signature_manager
+            .get_or_init(crate::signature_manager::PpsSignatureManager::new)
+            .clone();
+        glib::spawn_future_local(async move {
+            let signatures = manager.list_signatures().await;
+
+            if signatures.is_empty() {
+                let label = gtk::Label::new(Some(&gettext("No signatures yet")));
+                label.add_css_class("dim-label");
+                label.set_margin_start(12);
+                label.set_margin_end(12);
+                label.set_margin_top(6);
+                label.set_margin_bottom(6);
+                container.append(&label);
+                return;
+            }
+
+            for sig in &signatures {
+                if let Some(image_path) = manager.get_signature_path(&sig.id).await
+                    && let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file(&image_path)
+                {
+                    let max_width = 120.0_f64;
+                    let max_height = 48.0_f64;
+                    let scale = (max_width / pixbuf.width() as f64)
+                        .min(max_height / pixbuf.height() as f64)
+                        .min(1.0);
+                    let new_width = (pixbuf.width() as f64 * scale) as i32;
+                    let new_height = (pixbuf.height() as f64 * scale) as i32;
+
+                    if let Some(scaled) =
+                        pixbuf.scale_simple(new_width, new_height, gdk_pixbuf::InterpType::Bilinear)
+                    {
+                        let texture = gdk::Texture::for_pixbuf(&scaled);
+                        let picture = gtk::Picture::builder()
+                            .paintable(&texture)
+                            .can_shrink(false)
+                            .content_fit(gtk::ContentFit::Contain)
+                            .build();
+                        picture.add_css_class("signature-preview");
+
+                        let button = gtk::Button::builder()
+                            .child(&picture)
+                            .action_name("doc.add-manual-signature")
+                            .action_target(&sig.id.to_variant())
+                            .css_classes(vec!["flat"])
+                            .build();
+
+                        container.append(&button);
+                    }
+                }
+            }
+        });
     }
 
     pub(super) fn update_edit_toolbar_visibility(&self, visible: bool) {
