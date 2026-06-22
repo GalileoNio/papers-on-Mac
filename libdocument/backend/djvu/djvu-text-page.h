@@ -42,6 +42,11 @@ char *djvu_text_page_copy (DjvuTextPage *page,
                            PpsRectangle *rectangle);
 void djvu_text_page_index_text (DjvuTextPage *page,
                                 gboolean case_sensitive);
+gboolean djvu_text_page_get_text_layout (DjvuTextPage *page,
+                                         gdouble height,
+                                         gdouble dpi,
+                                         PpsRectangle **areas,
+                                         guint *n_areas);
 void djvu_text_page_search (DjvuTextPage *page,
                             const char *text);
 DjvuTextPage *djvu_text_page_new (miniexp_t text);
