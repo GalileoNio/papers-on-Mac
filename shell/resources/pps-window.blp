@@ -17,6 +17,7 @@ template $PpsWindow: Adw.ApplicationWindow {
   width-request: 360;
   height-request: 360;
   notify::fullscreened => $window_fullscreened() swapped;
+  notify::maximized => $window_maximized() swapped;
 
   content: Adw.ToastOverlay toast_overlay {
     child: Adw.ViewStack stack {
